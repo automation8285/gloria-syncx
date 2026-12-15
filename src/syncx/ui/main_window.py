@@ -6,7 +6,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QObject, QPropertyAnimation, Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QMainWindow,
                                QMenu, QMessageBox, QProgressBar, QPushButton, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
@@ -72,6 +72,7 @@ class MainWindow(QMainWindow):
         self.thread: QThread | None = None
         self.worker: SyncWorker | None = None
         self.progress: dict[str, Progress] = {}
+        self.row_bars: dict[str, QProgressBar] = {}
         self.mounts: list[drive.DriveMount] = []
         self.setWindowTitle("Gloria Sync Manager")
         self.resize(1180, 760)
@@ -329,42 +330,51 @@ class MainWindow(QMainWindow):
         self.emp_conns.setText(f"{len(conns)} active folder connection{'s' if len(conns) != 1 else ''}")
 
         sel = self.selected_connection_id()
-        self.table.setRowCount(len(conns))
-        for i, c in enumerate(conns):
-            vals = [c.source_path, c.dest_path, "Copy new and changed files", None, str(c.files_copied),
-                    ago(c.last_sync_at), None]
-            for j, v in enumerate(vals):
-                if v is None:
-                    continue
-                it = QTableWidgetItem(v)
-                it.setToolTip(v)
-                if j == 0:
-                    it.setData(Qt.UserRole, c.id)
-                self.table.setItem(i, j, it)
-            p = self.progress.get(c.id)
-            status = "paused" if c.paused else ("syncing" if p and p.state == "syncing" else c.last_status)
-            if status == "error" and c.last_error and "ermission" in c.last_error:
-                status = "permission_denied"
-            holder = QWidget()
-            hl = QHBoxLayout(holder)
-            hl.setContentsMargins(6, 0, 6, 0)
-            hl.addWidget(pill(status))
-            hl.addStretch(1)
-            if c.last_error and status in ("error", "permission_denied", "drive_disconnected"):
-                holder.setToolTip(c.last_error)
-            self.table.setCellWidget(i, 3, holder)
-            bar = QProgressBar()
-            bar.setRange(0, 100)
-            bar.setFixedHeight(8)
-            bar.setValue(p.percent if p else (100 if c.last_status == "synced" else 0))
-            wrap = QWidget()
-            wl = QVBoxLayout(wrap)
-            wl.setContentsMargins(8, 0, 8, 0)
-            wl.addWidget(bar)
-            wrap.setMinimumWidth(110)
-            self.table.setCellWidget(i, 6, wrap)
-            if c.id == sel:
-                self.table.selectRow(i)
+        if self.thread is not None:
+            # Rebuilding the rows mid-sync would reset the moving bars; just refresh the cards.
+            conns_changed = self.table.rowCount() != len(conns)
+        else:
+            conns_changed = True
+        self.row_bars = self.row_bars if not conns_changed else {}
+        if conns_changed:
+            self.table.setRowCount(len(conns))
+        if conns_changed:
+            for i, c in enumerate(conns):
+                vals = [c.source_path, c.dest_path, "Copy new and changed files", None, str(c.files_copied),
+                        ago(c.last_sync_at), None]
+                for j, v in enumerate(vals):
+                    if v is None:
+                        continue
+                    it = QTableWidgetItem(v)
+                    it.setToolTip(v)
+                    if j == 0:
+                        it.setData(Qt.UserRole, c.id)
+                    self.table.setItem(i, j, it)
+                p = self.progress.get(c.id)
+                status = "paused" if c.paused else ("syncing" if p and p.state == "syncing" else c.last_status)
+                if status == "error" and c.last_error and "ermission" in c.last_error:
+                    status = "permission_denied"
+                holder = QWidget()
+                hl = QHBoxLayout(holder)
+                hl.setContentsMargins(6, 0, 6, 0)
+                hl.addWidget(pill(status))
+                hl.addStretch(1)
+                if c.last_error and status in ("error", "permission_denied", "drive_disconnected"):
+                    holder.setToolTip(c.last_error)
+                self.table.setCellWidget(i, 3, holder)
+                bar = QProgressBar()
+                bar.setRange(0, 100)
+                bar.setFixedHeight(8)
+                bar.setValue(p.percent if p else (100 if c.last_status == "synced" else 0))
+                self.row_bars[c.id] = bar
+                wrap = QWidget()
+                wl = QVBoxLayout(wrap)
+                wl.setContentsMargins(8, 0, 8, 0)
+                wl.addWidget(bar)
+                wrap.setMinimumWidth(110)
+                self.table.setCellWidget(i, 6, wrap)
+                if c.id == sel:
+                    self.table.selectRow(i)
 
         t = self.db.totals(key) if key else {"copied": 0, "already": 0, "conflicts": 0, "errors": 0, "last_ok": None}
         self.last_ok.setText(f"Last sync: {ago(t['last_ok'])}")
@@ -380,7 +390,10 @@ class MainWindow(QMainWindow):
             self.next_sync.setText(f"Next check in about {mins} min" if mins else "Next check within a minute")
         if self.thread is None:
             self.icon.set_state(False, theme.WARNING if paused else theme.MUTED)
-            self.activity.setText("Paused" if paused else ("Up to date" if conns else "Add a folder to start"))
+            self.activity.setText("Paused" if paused else (
+                "Live sync is on. New files are copied automatically." if conns else "Add a folder to start syncing"))
+            if self.bar.maximum() == 0:
+                self.bar.setRange(0, 100)
             if not paused and conns:
                 self.bar.setValue(100)
             self.current_file.setText("")
@@ -417,12 +430,31 @@ class MainWindow(QMainWindow):
         self._update_buttons()
         return True
 
+    def _animate(self, bar: QProgressBar, value: int) -> None:
+        if bar.maximum() == 0:  # leave the "busy" mode first
+            bar.setRange(0, 100)
+        anim = QPropertyAnimation(bar, b"value", bar)
+        anim.setDuration(350)
+        anim.setEasingCurve(QEasingCurve.OutCubic)
+        anim.setStartValue(bar.value())
+        anim.setEndValue(value)
+        anim.start(QPropertyAnimation.DeleteWhenStopped)
+
     def _on_progress(self, p: Progress) -> None:
-        self.progress[p.connection_id] = Progress(p.connection_id, p.total, p.done, p.current, p.state)
-        if p.state == "syncing":
-            self.bar.setValue(p.percent)
+        self.progress[p.connection_id] = Progress(p.connection_id, p.total, p.done, p.current, p.state, p.fraction)
+        row_bar = self.row_bars.get(p.connection_id)
+        if p.state == "scanning":
+            self.activity.setText("Checking your folder for new files…")
+            self.bar.setRange(0, 0)  # moving "busy" bar while we look
+            if row_bar is not None:
+                row_bar.setRange(0, 0)
+        elif p.state == "syncing":
+            self.activity.setText("Copying to Gloria's Drive…" if p.total else "Checking…")
+            self._animate(self.bar, p.percent)
+            if row_bar is not None:
+                self._animate(row_bar, p.percent)
             self.percent_lbl.setText(f"{p.percent}%")
-            self.pending_lbl.setText(f"{max(0, p.total - p.done)} pending   ")
+            self.pending_lbl.setText(f"{max(0, p.total - p.done)} of {p.total} left   ")
             self.current_file.setText(p.current)
         elif p.state == "drive_disconnected":
             self.activity.setText("Google Drive disconnected. Waiting for it to come back.")
@@ -462,8 +494,11 @@ class MainWindow(QMainWindow):
             return
         dlg = AddFolderDialog(self.db, key, self, mounts=self.mounts)
         if dlg.exec() and dlg.result_connection:
+            # A new folder is live at once and stays live until it is removed.
+            self.db.set_setting("global_paused", "0")
             self.refresh()
-            self.start_sync([dlg.result_connection.id])
+            self.start_sync([dlg.result_connection.id], trigger="manual")
+            self._ensure_background()
 
     def edit_connection(self) -> None:
         cid = self.selected_connection_id()
@@ -545,6 +580,16 @@ class MainWindow(QMainWindow):
             self.stop_sync()
             self.table.clearSelection()
             self.refresh()
+
+    def _ensure_background(self) -> None:
+        if self.db.get_setting("autostart", "1") != "1":
+            return
+        try:
+            if not scheduler.is_installed():
+                scheduler.install()
+            scheduler.start_now()
+        except Exception:
+            pass
 
     def closeEvent(self, e):  # noqa: N802
         # The background process keeps syncing; make sure it is running before the window goes.

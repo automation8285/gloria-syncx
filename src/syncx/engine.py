@@ -47,11 +47,14 @@ class Progress:
     total: int = 0
     done: int = 0
     current: str = ""
-    state: str = "syncing"  # syncing, completed, paused, error, drive_disconnected, cancelled
+    state: str = "syncing"  # scanning, syncing, completed, paused, error, drive_disconnected, cancelled
+    fraction: float = 0.0  # how far the current file's copy has got (0-1)
 
     @property
     def percent(self) -> int:
-        return 100 if self.total == 0 else int(self.done * 100 / self.total)
+        if self.total == 0:
+            return 100 if self.state == "completed" else 0
+        return min(100, int((self.done + self.fraction) * 100 / self.total))
 
 
 @dataclass
@@ -184,15 +187,19 @@ class SyncEngine:
 
         run_id = self.db.start_run(conn.id, trigger)
         self.db.set_connection_status(conn.id, "syncing")
-        prog = Progress(conn.id)
+        prog = Progress(conn.id, state="scanning")
+        self.on_progress(prog)
         try:
             files = list(_walk(src))
+            prog.state = "syncing"
             prog.total = len(files)
             res.counts["seen"] = len(files)
             self.on_progress(prog)
             for abs_path, rel, st in files:
                 self._check_alive(conn.id)
                 prog.current = str(rel)
+                prog.fraction = 0.0
+                self._prog = prog
                 self.on_progress(prog)
                 try:
                     outcome = self._sync_file(conn, abs_path, rel, st, dst)
@@ -214,6 +221,7 @@ class SyncEngine:
                 elif outcome == "error":
                     res.counts["errors"] += 1
                 prog.done += 1
+                prog.fraction = 0.0
                 self.on_progress(prog)
             res.status = "partial" if res.counts["errors"] else "ok"
             status = "error" if res.counts["errors"] else "synced"
@@ -303,6 +311,10 @@ class SyncEngine:
         target.parent.mkdir(parents=True, exist_ok=True)
         tmp = target.parent / f"{TEMP_PREFIX}{uuid.uuid4().hex[:12]}.tmp"
         h = hashlib.sha256()
+        total = max(1, st.st_size)
+        written = 0
+        last = time.monotonic()
+        prog = getattr(self, "_prog", None)
         try:
             with open(src, "rb") as fi, open(tmp, "xb") as fo:
                 while True:
@@ -313,6 +325,11 @@ class SyncEngine:
                         break
                     h.update(b)
                     fo.write(b)
+                    written += len(b)
+                    if prog is not None and time.monotonic() - last > 0.2:
+                        prog.fraction = min(0.99, written / total)
+                        self.on_progress(prog)
+                        last = time.monotonic()
                 fo.flush()
                 os.fsync(fo.fileno())
             if h.hexdigest() != sha:

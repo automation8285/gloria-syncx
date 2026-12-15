@@ -172,3 +172,18 @@ def test_cancel_stops_safely(db, tmp_path, gdrive):
 def test_conflict_name_keeps_extension():
     n = conflict_name(Path("a/b/report.final.pdf"))
     assert n.suffix == ".pdf" and n.parent == Path("a/b") and "SyncX" in n.name
+
+
+def test_progress_moves_during_a_big_copy(db, tmp_path, gdrive, monkeypatch):
+    import syncx.engine as eng
+    c, src, dst = setup_conn(db, tmp_path, gdrive)
+    make_file(src / "big.bin", b"x" * (40 * 1024 * 1024))
+    monkeypatch.setattr(eng, "CHUNK", 64 * 1024)
+    seen = []
+    clock = iter(range(0, 10_000_000))
+    monkeypatch.setattr(eng.time, "monotonic", lambda: next(clock))
+    SyncEngine(db, on_progress=lambda p: seen.append((p.state, p.percent)), stable_seconds=0).run_connection(c.id)
+    states = [s for s, _ in seen]
+    assert states[0] == "scanning" and states[-1] == "completed"
+    middle = {pct for s, pct in seen if s == "syncing"}
+    assert len(middle) > 10, "bar should move while one large file copies"

@@ -20,10 +20,10 @@ FONT = "Segoe UI" if sys.platform == "win32" else (".AppleSystemUIFont" if sys.p
 
 STATUS_STYLE = {
     # status: (label, text colour, background)
-    "synced": ("Already synced", SUCCESS, "#ECFDF3"),
+    "synced": ("Live · up to date", SUCCESS, "#ECFDF3"),
     "syncing": ("Syncing", ACCENT, ACCENT_SOFT),
     "active": ("Active", ACCENT, ACCENT_SOFT),
-    "pending": ("Pending", MUTED, "#F1F5F9"),
+    "pending": ("Live · starting", ACCENT, ACCENT_SOFT),
     "paused": ("Paused", WARNING, "#FFF7ED"),
     "drive_disconnected": ("Drive disconnected", WARNING, "#FFF7ED"),
     "permission_denied": ("Permission denied", ERROR, "#FEF2F2"),
