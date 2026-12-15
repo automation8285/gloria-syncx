@@ -24,7 +24,7 @@ def test_regression_installer_launches_app():
 
 def test_regression_download_links_match_release_assets():
     names = set(re.findall(r"releases/latest/download/([\w.-]+)", README))
-    assert names == {"SyncX-Setup.exe", "SyncX-mac-AppleSilicon.dmg", "SyncX-mac-Intel.dmg"}
+    assert names == {"GloriaSyncManager-Setup.exe", "GloriaSyncManager-mac-AppleSilicon.dmg", "GloriaSyncManager-mac-Intel.dmg"}
     for n in names:
         assert f"out/{n}" in WF, n
 

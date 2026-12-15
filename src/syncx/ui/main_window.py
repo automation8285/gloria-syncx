@@ -73,7 +73,7 @@ class MainWindow(QMainWindow):
         self.worker: SyncWorker | None = None
         self.progress: dict[str, Progress] = {}
         self.mounts: list[drive.DriveMount] = []
-        self.setWindowTitle("SyncX — Gloria World")
+        self.setWindowTitle("Gloria Sync Manager")
         self.resize(1180, 760)
         self.setMinimumSize(980, 640)
 
@@ -168,8 +168,7 @@ class MainWindow(QMainWindow):
         logo = QLabel()
         logo.setPixmap(logo_pixmap(34))
         lay.addWidget(logo)
-        lay.addWidget(label("SyncX", "Brand"))
-        lay.addWidget(label("for Gloria World", "SubBrand"))
+        lay.addWidget(label("Gloria Sync Manager", "Brand"))
         lay.addSpacing(8)
         lay.addWidget(label(f"v{__version__}", "Muted"))
         lay.addStretch(1)
@@ -269,7 +268,7 @@ class MainWindow(QMainWindow):
         m.addAction("Export diagnostics", self.export_diag)
         m.addAction("Export sync history", self.export_history)
         m.addSeparator()
-        m.addAction("About SyncX", lambda: about(self))
+        m.addAction("About Gloria Sync Manager", lambda: about(self))
         self.more_btn.setMenu(m)
 
     # ---------- state ----------
@@ -529,7 +528,7 @@ class MainWindow(QMainWindow):
     def export_history(self) -> None:
         if not self.employee_key:
             return
-        path, _ = QFileDialog.getSaveFileName(self, "Export sync history", str(Path.home() / "SyncX history.csv"),
+        path, _ = QFileDialog.getSaveFileName(self, "Export sync history", str(Path.home() / "Gloria Sync Manager history.csv"),
                                               "CSV (*.csv)")
         if path:
             write_history_csv(self.db.history(self.employee_key, 100000), Path(path))

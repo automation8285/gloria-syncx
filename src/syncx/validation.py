@@ -87,7 +87,7 @@ def validate(source_raw, dest_raw, existing: list[Connection], editing_id: str |
     if sd is not None and not sd.is_gloria and require_shared_drive:
         return ValidationResult(False, f"'{sd.name}' is not a Gloria Shared Drive. Use Gloria_Brain or gloria drive ai.")
     if not can_read(source):
-        return ValidationResult(False, "SyncX cannot read the local folder. Check its permissions.")
+        return ValidationResult(False, "Gloria Sync Manager cannot read the local folder. Check its permissions.")
     if not can_write(dest):
         return ValidationResult(False, "You do not have permission to add files to this destination.")
     for c in existing:

@@ -30,7 +30,7 @@ jobs:
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
           git fetch -q --depth 1 origin installers && git checkout -q FETCH_HEAD || git checkout -q --orphan installers
           git checkout -q -B installers
-          cp ../out/SyncX-Setup.exe ../out/SyncX-mac-*.dmg . 2>/dev/null || true
+          cp ../out/GloriaSyncManager-Setup.exe ../out/GloriaSyncManager-mac-*.dmg . 2>/dev/null || true
           printf "Built by run ${{ inputs.run_id }}\n" > BUILD.txt
           git add -A
           git -c user.name="SyncX build" -c user.email="automation@gloriaworld.in" commit -qm "Installers from run ${{ inputs.run_id }}" || echo "nothing new"

@@ -43,7 +43,7 @@ def run_gui() -> int:
     try:
         gui_lock.acquire()
     except LockBusy:
-        QMessageBox.information(None, "SyncX", "SyncX is already open.")
+        QMessageBox.information(None, "Gloria Sync Manager", "Gloria Sync Manager is already open.")
         return 0
     db = Database()
     from .first_run import FirstRunDialog

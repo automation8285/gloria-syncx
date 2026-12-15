@@ -33,7 +33,7 @@ class FirstRunDialog(QDialog):
     def __init__(self, db: Database, parent: QWidget | None = None):
         super().__init__(parent)
         self.db = db
-        self.setWindowTitle("Welcome to SyncX")
+        self.setWindowTitle("Welcome to Gloria Sync Manager")
         self.setMinimumWidth(540)
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 18, 24, 18)
@@ -44,7 +44,7 @@ class FirstRunDialog(QDialog):
         logo.setPixmap(logo_pixmap(40))
         head.addWidget(logo)
         t = QVBoxLayout()
-        t.addWidget(label("Welcome to SyncX", "H1"))
+        t.addWidget(label("Welcome to Gloria Sync Manager", "H1"))
         t.addWidget(label(f"Gloria World  ·  version {__version__}", "Muted"))
         head.addLayout(t)
         head.addStretch(1)
@@ -59,9 +59,7 @@ class FirstRunDialog(QDialog):
         l1.setContentsMargins(0, 0, 0, 0)
         l1.addWidget(label("Setup takes two steps:", None))
         l1.addWidget(label("1.  Choose your name below.\n"
-                           "2.  Pick the folder on this computer where you keep your work files. SyncX then copies "
-                           "new and changed files from it into your folder in Gloria's Google Shared Drive, "
-                           "every 5 minutes. Your own files are never moved or deleted.", "Muted", wrap=True))
+                           "2.  Pick your work folder. New files go to Gloria's Drive every 5 minutes.", "Muted", wrap=True))
         self.list = employee_list()
         l1.addWidget(self.list)
         self.role = label("Select your name to continue.", "Muted", wrap=True)
@@ -87,7 +85,7 @@ class FirstRunDialog(QDialog):
                            "2.  Destination: it is filled in for you (your folder in Gloria's Shared Drive). "
                            "Change it only if Rakesh or Rishab asked you to.\n"
                            "3.  Click Save & Sync. Copying starts at once and repeats every 5 minutes, "
-                           "even after you close SyncX.", "Muted", wrap=True))
+                           "even after you close the app.", "Muted", wrap=True))
         l2.addStretch(1)
         self.pages.addWidget(p2)
 

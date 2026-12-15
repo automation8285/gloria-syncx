@@ -16,7 +16,7 @@ from xml.sax.saxutils import escape
 
 from . import APP_ID
 
-TASK_NAME = "Gloria SyncX"
+TASK_NAME = "Gloria Sync Manager"
 PLIST = Path.home() / "Library" / "LaunchAgents" / f"{APP_ID}.plist"
 
 
@@ -32,7 +32,7 @@ def windows_task_xml(cmd: list[str]) -> str:
     user = os.environ.get("USERDOMAIN", "") + "\\" + os.environ.get("USERNAME", "")
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Gloria SyncX background copy to Google Shared Drive</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Gloria Sync Manager background copy to Google Shared Drive</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{escape(user)}</UserId><Delay>PT30S</Delay></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>{escape(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>

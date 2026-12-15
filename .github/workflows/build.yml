@@ -42,26 +42,26 @@ jobs:
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\windows\syncx.iss
-          Copy-Item "dist\SyncX-Setup-$env:SYNCX_VERSION.exe" "dist\SyncX-Setup.exe"
+          Copy-Item "dist\GloriaSyncManager-Setup-$env:SYNCX_VERSION.exe" "dist\GloriaSyncManager-Setup.exe"
       - name: Install silently and check the app starts
         shell: pwsh
         run: |
           # Wait for the installer itself only; it opens SyncX at the end, which keeps running.
-          $p = Start-Process "dist\SyncX-Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/MERGETASKS=!desktopicon" -PassThru
+          $p = Start-Process "dist\GloriaSyncManager-Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/MERGETASKS=!desktopicon" -PassThru
           if (-not $p.WaitForExit(300000)) { throw "installer timed out" }
           if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
           Start-Sleep -Seconds 5
           if (-not (Get-Process SyncX -ErrorAction SilentlyContinue)) { throw "SyncX did not open after install" }
           Get-Process SyncX -ErrorAction SilentlyContinue | Stop-Process -Force
-          $exe = "$env:LOCALAPPDATA\Programs\Gloria SyncX\SyncX.exe"
+          $exe = "$env:LOCALAPPDATA\Programs\Gloria Sync Manager\SyncX.exe"
           if (-not (Test-Path $exe)) { throw "SyncX.exe not installed" }
           $r = Start-Process $exe -ArgumentList "--sync-once" -PassThru
           if (-not $r.WaitForExit(120000)) { throw "sync-once timed out" }
           if ($r.ExitCode -ne 2) { throw "unexpected exit $($r.ExitCode)" }   # 2 = no employee chosen yet
-          schtasks /Query /TN "Gloria SyncX"
+          schtasks /Query /TN "Gloria Sync Manager"
           Get-Process SyncX -ErrorAction SilentlyContinue | Stop-Process -Force
       - uses: actions/upload-artifact@v4
-        with: { name: SyncX-Windows, path: "dist/SyncX-Setup*.exe" }
+        with: { name: GloriaSyncManager-Windows, path: "dist/GloriaSyncManager-Setup*.exe" }
 
   macos:
     needs: test
@@ -83,13 +83,13 @@ jobs:
         run: python -m pytest -q
       - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/syncx.spec
       - name: Check the app starts
-        run: test "$(dist/SyncX.app/Contents/MacOS/SyncX --version)" = "$SYNCX_VERSION"
+        run: test "$("dist/Gloria Sync Manager.app/Contents/MacOS/SyncX" --version)" = "$SYNCX_VERSION"
       - name: Build DMG
         run: |
           packaging/macos/build_dmg.sh
-          cp "dist/SyncX-$SYNCX_VERSION.dmg" "dist/SyncX-mac-${{ matrix.arch }}.dmg"
+          cp "dist/GloriaSyncManager-$SYNCX_VERSION.dmg" "dist/GloriaSyncManager-mac-${{ matrix.arch }}.dmg"
       - uses: actions/upload-artifact@v4
-        with: { name: "SyncX-mac-${{ matrix.arch }}", path: "dist/SyncX-mac-*.dmg" }
+        with: { name: "GloriaSyncManager-mac-${{ matrix.arch }}", path: "dist/GloriaSyncManager-mac-*.dmg" }
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -102,6 +102,6 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            out/SyncX-Setup.exe
-            out/SyncX-mac-AppleSilicon.dmg
-            out/SyncX-mac-Intel.dmg
+            out/GloriaSyncManager-Setup.exe
+            out/GloriaSyncManager-mac-AppleSilicon.dmg
+            out/GloriaSyncManager-mac-Intel.dmg

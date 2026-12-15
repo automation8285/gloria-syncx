@@ -1,4 +1,4 @@
-# SyncX for Gloria World
+# Gloria Sync Manager
 
 SyncX copies work files from an employee's computer into Gloria's Google Shared Drive.
 Google Drive for Desktop uploads them, and Gloria's n8n filing system sorts them after that.
@@ -13,9 +13,9 @@ Google Drive for Desktop uploads them, and Gloria's n8n filing system sorts them
 
 | Computer | Installer |
 |---|---|
-| Windows 10 or 11 | [SyncX-Setup.exe](https://github.com/automation8285/gloria-syncx/releases/latest/download/SyncX-Setup.exe) |
-| Mac with Apple chip (M1 or newer) | [SyncX-mac-AppleSilicon.dmg](https://github.com/automation8285/gloria-syncx/releases/latest/download/SyncX-mac-AppleSilicon.dmg) |
-| Mac with Intel chip | [SyncX-mac-Intel.dmg](https://github.com/automation8285/gloria-syncx/releases/latest/download/SyncX-mac-Intel.dmg) |
+| Windows 10 or 11 | [GloriaSyncManager-Setup.exe](https://github.com/automation8285/gloria-syncx/releases/latest/download/GloriaSyncManager-Setup.exe) |
+| Mac with Apple chip (M1 or newer) | [GloriaSyncManager-mac-AppleSilicon.dmg](https://github.com/automation8285/gloria-syncx/releases/latest/download/GloriaSyncManager-mac-AppleSilicon.dmg) |
+| Mac with Intel chip | [GloriaSyncManager-mac-Intel.dmg](https://github.com/automation8285/gloria-syncx/releases/latest/download/GloriaSyncManager-mac-Intel.dmg) |
 
 These links always point to the newest release. The repository is private, so the links work only
 for people signed in to GitHub with access. For the team, the same files are also placed in the
@@ -24,13 +24,13 @@ Gloria Shared Drive.
 The installers are not code-signed yet:
 
 - **Windows:** if "Windows protected your PC" appears, click **More info**, then **Run anyway**.
-- **Mac:** open the DMG and drag SyncX to Applications. The first time, right-click SyncX, choose
+- **Mac:** open the DMG and drag Gloria Sync Manager to Applications. The first time, right-click Gloria Sync Manager, choose
   **Open**, then **Open** again.
 
 ## Using SyncX
 
 1. Install Google Drive for Desktop and sign in with your gloriaworld.in account.
-2. Open SyncX and choose your name. This only sets up SyncX on this computer; what you can open
+2. Open Gloria Sync Manager and choose your name. This only sets up SyncX on this computer; what you can open
    is decided by your Google Drive access.
 3. Click **Add Folder**. Pick your local work folder and the destination inside the Gloria Shared
    Drive (members: `Team Members/<your name>`, owners: `007_OWNER/Inbox`). Click **Save & Sync**.
@@ -68,4 +68,4 @@ app with PyInstaller, makes the Windows installer with Inno Setup and the Mac DM
 Windows build silently to check it, and publishes a release when a `v*` tag is pushed.
 
 Data and logs: Windows `%LOCALAPPDATA%\GloriaWorld\SyncX`, Mac `~/Library/Application Support/GloriaWorld/SyncX`.
-Background sync: Windows Task Scheduler task "Gloria SyncX"; Mac LaunchAgent `in.gloriaworld.syncx`.
+Background sync: Windows Task Scheduler task "Gloria Sync Manager"; Mac LaunchAgent `in.gloriaworld.syncx`.

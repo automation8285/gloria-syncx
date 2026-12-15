@@ -56,7 +56,7 @@ class AddFolderDialog(QDialog):
         root.setContentsMargins(24, 24, 24, 24)
         root.setSpacing(14)
         root.addWidget(label("Edit folder connection" if editing else "Add a folder to sync", "H1"))
-        root.addWidget(label("SyncX copies new and changed files from your computer to Gloria's Shared Drive. "
+        root.addWidget(label("Gloria Sync Manager copies new and changed files from your computer to Gloria's Shared Drive. "
                              "Your files stay where they are. Nothing is ever deleted.", "Muted", wrap=True))
 
         box = card()

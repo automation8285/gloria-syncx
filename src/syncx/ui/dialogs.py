@@ -46,7 +46,7 @@ class SettingsDialog(QDialog):
         b2 = QVBoxLayout(box2)
         b2.setContentsMargins(18, 18, 18, 18)
         b2.addWidget(label("BACKGROUND SYNC", "CardTitle"))
-        self.autostart = QCheckBox("Start SyncX in the background when I sign in (every 5 minutes)")
+        self.autostart = QCheckBox("Start Gloria Sync Manager in the background when I sign in (every 5 minutes)")
         self.autostart.setChecked(db.get_setting("autostart", "1") == "1")
         b2.addWidget(self.autostart)
         logs = QPushButton("Open log folder")
@@ -114,7 +114,7 @@ class HistoryDialog(QDialog):
         root.addLayout(row)
 
     def export(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Export sync history", str(Path.home() / "SyncX history.csv"),
+        path, _ = QFileDialog.getSaveFileName(self, "Export sync history", str(Path.home() / "Gloria Sync Manager history.csv"),
                                               "CSV (*.csv)")
         if path:
             write_history_csv(self.rows, Path(path))
@@ -161,8 +161,8 @@ def open_path(p: str | Path) -> bool:
 
 
 def about(parent: QWidget) -> None:
-    QMessageBox.about(parent, "About SyncX",
-                      f"<b>SyncX for Gloria World</b><br>Version {__version__}<br><br>"
+    QMessageBox.about(parent, "About Gloria Sync Manager",
+                      f"<b>Gloria Sync Manager</b><br>Version {__version__}<br><br>"
                       "Copies new and changed files from your computer to Gloria's Shared Drive through "
                       "Google Drive for Desktop. Nothing is ever deleted. Gloria's filing system sorts "
                       "the files after they arrive.<br><br>Data folder: " + str(paths.data_dir()))
