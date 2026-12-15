@@ -13,9 +13,9 @@ def card(parent: QWidget | None = None) -> QFrame:
     f = QFrame(parent)
     f.setObjectName("Card")
     shadow = QGraphicsDropShadowEffect(f)
-    shadow.setBlurRadius(18)
-    shadow.setOffset(0, 2)
-    shadow.setColor(QColor(20, 40, 63, 18))
+    shadow.setBlurRadius(36)
+    shadow.setOffset(0, 8)
+    shadow.setColor(QColor(15, 60, 80, 28))
     f.setGraphicsEffect(shadow)
     return f
 
@@ -129,3 +129,28 @@ def stat_block(title: str, value: str) -> tuple[QWidget, QLabel]:
     lay.addWidget(t)
     lay.addWidget(v)
     return w, v
+
+
+class GlassBackground(QWidget):
+    """Soft teal and blue gradient with light colour glows, so the frosted cards read as glass."""
+
+    def paintEvent(self, _):  # noqa: N802
+        from PySide6.QtGui import QLinearGradient, QRadialGradient
+
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        w, h = self.width(), self.height()
+        g = QLinearGradient(0, 0, w, h)
+        g.setColorAt(0, QColor("#DDF1EE"))
+        g.setColorAt(0.5, QColor("#EEF4FA"))
+        g.setColorAt(1, QColor("#E3E9F7"))
+        p.fillRect(self.rect(), g)
+        for cx, cy, r, col in ((0.08, 0.15, 0.45, QColor(15, 118, 110, 60)), (0.92, 0.25, 0.4, QColor(56, 120, 220, 45)),
+                               (0.6, 1.0, 0.55, QColor(20, 150, 140, 40))):
+            rg = QRadialGradient(w * cx, h * cy, max(w, h) * r)
+            rg.setColorAt(0, col)
+            c2 = QColor(col)
+            c2.setAlpha(0)
+            rg.setColorAt(1, c2)
+            p.fillRect(self.rect(), rg)
+        p.end()

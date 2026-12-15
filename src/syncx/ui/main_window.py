@@ -18,7 +18,7 @@ from ..engine import Progress, SyncEngine
 from . import theme
 from .add_folder import AddFolderDialog
 from .dialogs import (HistoryDialog, SettingsDialog, about, export_diagnostics, open_path, write_history_csv)
-from .widgets import SyncIcon, card, label, logo_pixmap, pill, stat_block
+from .widgets import GlassBackground, SyncIcon, card, label, logo_pixmap, pill, stat_block
 
 COLS = ["Source folder", "Destination folder", "Sync mode", "Status", "Files copied", "Last sync", "Progress"]
 
@@ -77,8 +77,7 @@ class MainWindow(QMainWindow):
         self.resize(1180, 760)
         self.setMinimumSize(980, 640)
 
-        rootw = QWidget()
-        rootw.setObjectName("Root")
+        rootw = GlassBackground()
         self.setCentralWidget(rootw)
         root = QVBoxLayout(rootw)
         root.setContentsMargins(0, 0, 0, 0)
