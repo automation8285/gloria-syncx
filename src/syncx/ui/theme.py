@@ -60,7 +60,7 @@ QHeaderView::section {{ background: {CARD}; color: {MUTED}; font-size: 12px; fon
 QProgressBar {{ background: #EEF2F6; border: none; border-radius: 4px; height: 8px; text-align: center; font-size: 1px; color: transparent; }}
 QProgressBar::chunk {{ background: {ACCENT}; border-radius: 4px; }}
 QListWidget {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 12px; font-size: 14px; padding: 6px; }}
-QListWidget::item {{ padding: 10px; border-radius: 8px; }}
+QListWidget::item {{ padding: 0px; border-radius: 8px; }}
 QListWidget::item:selected {{ background: {ACCENT_SOFT}; color: {TEXT}; }}
 QMenu {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 8px; padding: 6px; }}
 QMenu::item {{ padding: 7px 18px; border-radius: 6px; }}

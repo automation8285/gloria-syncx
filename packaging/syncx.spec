@@ -18,5 +18,5 @@ coll = COLLECT(exe, a.binaries, a.datas, name="SyncX")
 if sys.platform == "darwin":
     app = BUNDLE(coll, name="SyncX.app", icon=icon if icon and Path(icon).exists() else None,
                  bundle_identifier="in.gloriaworld.syncx",
-                 info_plist={"CFBundleShortVersionString": "3.0.0", "NSHighResolutionCapable": True,
+                 info_plist={"CFBundleShortVersionString": "3.0.1", "NSHighResolutionCapable": True,
                              "LSMinimumSystemVersion": "11.0"})

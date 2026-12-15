@@ -26,7 +26,7 @@ class SettingsDialog(QDialog):
         self.db = db
         self.changed_employee = False
         self.setWindowTitle("Settings")
-        self.setMinimumSize(520, 780)
+        self.setMinimumWidth(520)
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 24, 24, 24)
         root.setSpacing(12)
@@ -39,7 +39,6 @@ class SettingsDialog(QDialog):
         bl.addWidget(label("Each person keeps their own folder connections. Switching shows that "
                            "person's connections only; nothing is mixed.", "Muted", wrap=True))
         self.list = employee_list(db.selected_employee_key())
-        self.list.setMinimumHeight(260)
         bl.addWidget(self.list)
         root.addWidget(box)
 

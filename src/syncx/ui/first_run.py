@@ -12,6 +12,9 @@ from ..employees import EMPLOYEES, by_key
 from .widgets import card, label, logo_pixmap
 
 
+ROW_H = 34
+
+
 def employee_list(selected: str | None = None) -> QListWidget:
     """All registered employees with a role badge. Nothing is pre-selected unless asked."""
     from .widgets import pill_text
@@ -24,19 +27,22 @@ def employee_list(selected: str | None = None) -> QListWidget:
         it.setData(Qt.AccessibleTextRole, f"{e.name}, {e.role}")
         row = QWidget()
         hl = QHBoxLayout(row)
-        hl.setContentsMargins(8, 0, 8, 0)
+        hl.setContentsMargins(8, 2, 8, 2)
         name = QLabel(e.name)
         name.setStyleSheet("font-size: 14px; font-weight: 600;")
         hl.addWidget(name)
         hl.addStretch(1)
-        hl.addWidget(pill_text(e.role))
-        it.setSizeHint(QSize(row.sizeHint().width(), 44))
+        badge = pill_text(e.role)
+        badge.setFixedHeight(22)
+        hl.addWidget(badge, 0, Qt.AlignVCenter)
+        it.setSizeHint(QSize(row.sizeHint().width(), ROW_H))
         lw.addItem(it)
         lw.setItemWidget(it, row)
         if e.key == selected:
             it.setSelected(True)
             lw.setCurrentItem(it)
-    lw.setMinimumHeight(470)
+    lw.setSpacing(0)
+    lw.setFixedHeight(ROW_H * len(EMPLOYEES) + 16)  # all names visible, no empty space
     return lw
 
 
@@ -50,10 +56,10 @@ class FirstRunDialog(QDialog):
         super().__init__(parent)
         self.db = db
         self.setWindowTitle("Welcome to SyncX")
-        self.setMinimumSize(560, 760)
+        self.setMinimumWidth(540)
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 28, 28, 28)
-        root.setSpacing(14)
+        root.setContentsMargins(24, 18, 24, 18)
+        root.setSpacing(10)
 
         head = QHBoxLayout()
         logo = QLabel()
