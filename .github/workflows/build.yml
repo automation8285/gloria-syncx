@@ -26,6 +26,7 @@ jobs:
   windows:
     needs: test
     runs-on: windows-2022
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -45,11 +46,17 @@ jobs:
       - name: Install silently and check the app starts
         shell: pwsh
         run: |
-          $p = Start-Process "dist\SyncX-Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/MERGETASKS=!desktopicon" -Wait -PassThru
+          # Wait for the installer itself only; it opens SyncX at the end, which keeps running.
+          $p = Start-Process "dist\SyncX-Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/MERGETASKS=!desktopicon" -PassThru
+          if (-not $p.WaitForExit(300000)) { throw "installer timed out" }
           if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
+          Start-Sleep -Seconds 5
+          if (-not (Get-Process SyncX -ErrorAction SilentlyContinue)) { throw "SyncX did not open after install" }
+          Get-Process SyncX -ErrorAction SilentlyContinue | Stop-Process -Force
           $exe = "$env:LOCALAPPDATA\Programs\Gloria SyncX\SyncX.exe"
           if (-not (Test-Path $exe)) { throw "SyncX.exe not installed" }
-          $r = Start-Process $exe -ArgumentList "--sync-once" -Wait -PassThru
+          $r = Start-Process $exe -ArgumentList "--sync-once" -PassThru
+          if (-not $r.WaitForExit(120000)) { throw "sync-once timed out" }
           if ($r.ExitCode -ne 2) { throw "unexpected exit $($r.ExitCode)" }   # 2 = no employee chosen yet
           schtasks /Query /TN "Gloria SyncX"
           Get-Process SyncX -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -63,8 +70,9 @@ jobs:
       matrix:
         include:
           - { runner: macos-latest, arch: AppleSilicon }
-          - { runner: macos-13, arch: Intel }
+          - { runner: macos-15-intel, arch: Intel }
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
