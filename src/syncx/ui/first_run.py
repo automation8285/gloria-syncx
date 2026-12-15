@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton,
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import __version__, drive
@@ -12,43 +12,21 @@ from ..employees import EMPLOYEES, by_key
 from .widgets import card, label, logo_pixmap
 
 
-ROW_H = 34
-
-
-def employee_list(selected: str | None = None) -> QListWidget:
-    """All registered employees with a role badge. Nothing is pre-selected unless asked."""
-    from .widgets import pill_text
-
-    lw = QListWidget()
-    lw.setSelectionMode(QListWidget.SingleSelection)
+def employee_list(selected: str | None = None) -> QComboBox:
+    """Dropdown of all registered employees. Starts on "Select your name" unless one is given."""
+    cb = QComboBox()
+    cb.setMinimumHeight(38)
+    cb.addItem("Select your name…", None)
     for e in EMPLOYEES:
-        it = QListWidgetItem()
-        it.setData(Qt.UserRole, e.key)
-        it.setData(Qt.AccessibleTextRole, f"{e.name}, {e.role}")
-        row = QWidget()
-        hl = QHBoxLayout(row)
-        hl.setContentsMargins(8, 2, 8, 2)
-        name = QLabel(e.name)
-        name.setStyleSheet("font-size: 14px; font-weight: 600;")
-        hl.addWidget(name)
-        hl.addStretch(1)
-        badge = pill_text(e.role)
-        badge.setFixedHeight(22)
-        hl.addWidget(badge, 0, Qt.AlignVCenter)
-        it.setSizeHint(QSize(row.sizeHint().width(), ROW_H))
-        lw.addItem(it)
-        lw.setItemWidget(it, row)
-        if e.key == selected:
-            it.setSelected(True)
-            lw.setCurrentItem(it)
-    lw.setSpacing(0)
-    lw.setFixedHeight(ROW_H * len(EMPLOYEES) + 16)  # all names visible, no empty space
-    return lw
+        cb.addItem(f"{e.name}   ·   {e.role}", e.key)
+    cb.setMaxVisibleItems(len(EMPLOYEES) + 1)
+    idx = cb.findData(selected) if selected else 0
+    cb.setCurrentIndex(max(idx, 0))
+    return cb
 
 
-def selected_key(lw: QListWidget) -> str | None:
-    items = lw.selectedItems()
-    return items[0].data(Qt.UserRole) if items else None
+def selected_key(cb: QComboBox) -> str | None:
+    return cb.currentData()
 
 
 class FirstRunDialog(QDialog):
@@ -79,12 +57,16 @@ class FirstRunDialog(QDialog):
         p1 = QWidget()
         l1 = QVBoxLayout(p1)
         l1.setContentsMargins(0, 0, 0, 0)
-        l1.addWidget(label("Who is using this computer? This only sets up SyncX here. "
-                           "What you can open is still decided by your Google Drive access.", "Muted", wrap=True))
+        l1.addWidget(label("Setup takes two steps:", None))
+        l1.addWidget(label("1.  Choose your name below.\n"
+                           "2.  Pick the folder on this computer where you keep your work files. SyncX then copies "
+                           "new and changed files from it into your folder in Gloria's Google Shared Drive, "
+                           "every 5 minutes. Your own files are never moved or deleted.", "Muted", wrap=True))
         self.list = employee_list()
         l1.addWidget(self.list)
-        self.role = label("Select your name to continue.", "Muted")
+        self.role = label("Select your name to continue.", "Muted", wrap=True)
         l1.addWidget(self.role)
+        l1.addStretch(1)
         self.pages.addWidget(p1)
 
         # Page 2: Google Drive check
@@ -100,8 +82,12 @@ class FirstRunDialog(QDialog):
         self.recheck = QPushButton("Check again")
         bl.addWidget(self.recheck, 0, Qt.AlignLeft)
         l2.addWidget(box)
-        l2.addWidget(label("Next, add your first folder. SyncX will start copying right away and keep "
-                           "checking every 5 minutes, also after you close the window.", "Muted", wrap=True))
+        l2.addWidget(label("Next: click \"Add my first folder\". In the window that opens:\n"
+                           "1.  Local work folder: click Browse and pick the folder on this computer you work in.\n"
+                           "2.  Destination: it is filled in for you (your folder in Gloria's Shared Drive). "
+                           "Change it only if Rakesh or Rishab asked you to.\n"
+                           "3.  Click Save & Sync. Copying starts at once and repeats every 5 minutes, "
+                           "even after you close SyncX.", "Muted", wrap=True))
         l2.addStretch(1)
         self.pages.addWidget(p2)
 
@@ -116,7 +102,7 @@ class FirstRunDialog(QDialog):
         row.addWidget(self.next)
         root.addLayout(row)
 
-        self.list.itemSelectionChanged.connect(self._picked)
+        self.list.currentIndexChanged.connect(self._picked)
         self.next.clicked.connect(self._next)
         self.back.clicked.connect(lambda: self._go(0))
         self.recheck.clicked.connect(self._check_drive)
@@ -128,7 +114,12 @@ class FirstRunDialog(QDialog):
         e = by_key(self.selected_key())
         self.next.setEnabled(e is not None)
         if e:
-            self.role.setText(f"{e.name}  ·  {e.role}")
+            from ..employees import suggested_destination_parts
+            where = " > ".join(suggested_destination_parts(e))
+            self.role.setText(f"Hi {e.name} ({e.role}). Your files will usually go to {where} in the Gloria Shared Drive. "
+                              "Click Continue.")
+        else:
+            self.role.setText("Select your name to continue.")
 
     def _go(self, i: int) -> None:
         self.pages.setCurrentIndex(i)

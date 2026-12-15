@@ -24,8 +24,8 @@ def isha_dest(gdrive):
 def test_regression_employee_dropdown_not_empty(qtbot, db, app):
     dlg = FirstRunDialog(db)
     qtbot.addWidget(dlg)
-    assert dlg.list.count() == 10
-    keys = [dlg.list.item(i).data(Qt.UserRole) for i in range(10)]
+    assert dlg.list.count() == 11  # "Select your name" + 10 people
+    keys = [dlg.list.itemData(i) for i in range(1, 11)]
     assert keys[-1] == "smriti" and "member1" not in keys
     assert dlg.selected_key() is None and not dlg.next.isEnabled(), "must not pre-select anyone"
 
@@ -33,7 +33,7 @@ def test_regression_employee_dropdown_not_empty(qtbot, db, app):
 def test_first_run_requires_explicit_choice_and_saves(qtbot, db, app, gdrive):
     dlg = FirstRunDialog(db)
     qtbot.addWidget(dlg)
-    dlg.list.item(9).setSelected(True)
+    dlg.list.setCurrentIndex(10)
     assert dlg.next.isEnabled() and "Smriti" in dlg.role.text()
     qtbot.mouseClick(dlg.next, Qt.LeftButton)
     assert "gloria drive ai" in dlg.drive_text.text()
