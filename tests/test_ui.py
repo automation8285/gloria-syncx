@@ -1,0 +1,140 @@
+"""Window tests (pytest-qt). Each test names the old bug it guards against."""
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import Qt
+
+from conftest import make_file
+from syncx.ui import add_folder as af
+from syncx.ui.add_folder import AddFolderDialog, _start_dir
+from syncx.ui.first_run import FirstRunDialog
+from syncx.ui.main_window import MainWindow
+
+
+@pytest.fixture
+def app(qapp):
+    from syncx.ui.app import make_app
+    return make_app()
+
+
+def isha_dest(gdrive):
+    return gdrive / "Shared drives" / "gloria drive ai" / "Team Members" / "Isha"
+
+
+def test_regression_employee_dropdown_not_empty(qtbot, db, app):
+    dlg = FirstRunDialog(db)
+    qtbot.addWidget(dlg)
+    assert dlg.list.count() == 10
+    keys = [dlg.list.item(i).data(Qt.UserRole) for i in range(10)]
+    assert keys[-1] == "smriti" and "member1" not in keys
+    assert dlg.selected_key() is None and not dlg.next.isEnabled(), "must not pre-select anyone"
+
+
+def test_first_run_requires_explicit_choice_and_saves(qtbot, db, app, gdrive):
+    dlg = FirstRunDialog(db)
+    qtbot.addWidget(dlg)
+    dlg.list.item(9).setSelected(True)
+    assert dlg.next.isEnabled() and "Smriti" in dlg.role.text()
+    qtbot.mouseClick(dlg.next, Qt.LeftButton)
+    assert "gloria drive ai" in dlg.drive_text.text()
+    qtbot.mouseClick(dlg.next, Qt.LeftButton)
+    assert db.selected_employee_key() == "smriti"
+
+
+def test_regression_add_folder_button_opens_dialog(qtbot, db, app, gdrive, monkeypatch):
+    db.select_employee("isha")
+    win = MainWindow(db)
+    qtbot.addWidget(win)
+    opened = []
+    monkeypatch.setattr(AddFolderDialog, "exec", lambda self: opened.append(self) or 0)
+    qtbot.mouseClick(win.add_btn, Qt.LeftButton)
+    assert len(opened) == 1
+
+
+def test_regression_browse_buttons_work_with_empty_fields(qtbot, db, app, gdrive, monkeypatch):
+    db.select_employee("isha")
+    dlg = AddFolderDialog(db, "isha", mounts=None)
+    qtbot.addWidget(dlg)
+    dlg.dest.setText("")
+    calls = []
+
+    def fake_pick(parent, title, start):
+        calls.append(start)
+        return ""  # user pressed Cancel
+
+    monkeypatch.setattr(af, "pick_folder", fake_pick)
+    qtbot.mouseClick(dlg.source_btn, Qt.LeftButton)
+    qtbot.mouseClick(dlg.dest_btn, Qt.LeftButton)
+    assert len(calls) == 2 and all(c and Path(c).is_dir() for c in calls), "picker never gets an empty path"
+    assert dlg.source.text() == "" and dlg.dest.text() == ""  # cancel leaves fields alone, no crash
+
+
+def test_regression_literalpath_empty_string(qtbot, db, app, gdrive):
+    assert _start_dir("") and _start_dir("   ") and _start_dir('""')
+    db.select_employee("isha")
+    dlg = AddFolderDialog(db, "isha")
+    qtbot.addWidget(dlg)
+    dlg.source.setText("")
+    dlg.dest.setText("")
+    dlg.save()  # must not raise
+    assert dlg.result_connection is None and not dlg.save_btn.isEnabled()
+
+
+def test_add_folder_saves_and_syncs(qtbot, db, app, gdrive, tmp_path, monkeypatch):
+    db.select_employee("isha")
+    src = tmp_path / "Work Files"
+    make_file(src / "deck.pdf", "deck")
+    win = MainWindow(db)
+    qtbot.addWidget(win)
+
+    def fake_exec(self):
+        self.drive_combo.setCurrentIndex(1)
+        self.source.setText(str(src))
+        self.dest.setText(str(isha_dest(gdrive)))
+        assert self.check(), self.status.text()
+        self.save()
+        return 1
+
+    monkeypatch.setattr(AddFolderDialog, "exec", fake_exec)
+    import syncx.engine as eng
+    monkeypatch.setattr(eng, "STABLE_SECONDS", 0)
+    monkeypatch.setattr(eng.SyncEngine.__init__, "__defaults__", (None, None, 0, None))
+    win.add_folder()
+    qtbot.waitUntil(lambda: win.thread is None, timeout=10000)
+    assert (isha_dest(gdrive) / "deck.pdf").read_text() == "deck"
+    assert win.table.rowCount() == 1
+
+
+def test_regression_employee_change_updates_window(qtbot, db, app, gdrive, monkeypatch):
+    db.select_employee("isha")
+    win = MainWindow(db)
+    qtbot.addWidget(win)
+    assert win.emp_name.text() == "Isha"
+    db.select_employee("rishab")
+    win.refresh()
+    assert win.emp_name.text() == "Rishab" and win.emp_badge.text() == "Owner"
+
+
+def test_remove_connection_from_window(qtbot, db, app, gdrive, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    db.select_employee("isha")
+    src = tmp_path / "w"
+    src.mkdir()
+    c = db.add_connection("isha", str(src), str(isha_dest(gdrive)), "gloria drive ai")
+    win = MainWindow(db)
+    qtbot.addWidget(win)
+    win.table.selectRow(0)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    qtbot.mouseClick(win.remove_btn, Qt.LeftButton)
+    assert db.connections("isha") == [] and db.connection(c.id).removed_at
+
+
+def test_pause_resume(qtbot, db, app, gdrive):
+    db.select_employee("isha")
+    win = MainWindow(db)
+    qtbot.addWidget(win)
+    qtbot.mouseClick(win.pause_btn, Qt.LeftButton)
+    assert db.get_setting("global_paused") == "1" and win.pause_btn.text() == "Resume"
+    qtbot.mouseClick(win.pause_btn, Qt.LeftButton)
+    qtbot.waitUntil(lambda: win.thread is None, timeout=10000)
+    assert db.get_setting("global_paused") == "0"

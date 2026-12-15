@@ -1,0 +1,105 @@
+"""Checks for a folder connection before it is saved. Every problem becomes a plain message,
+never an exception in the window."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import drive
+from .db import Connection
+
+
+@dataclass
+class ValidationResult:
+    ok: bool
+    message: str = ""
+    source: Path | None = None
+    dest: Path | None = None
+    shared_drive: str | None = None
+
+
+def _clean(raw: str | os.PathLike | None) -> Path | None:
+    if raw is None:
+        return None
+    text = str(raw).strip().strip('"').strip("'")
+    if not text:
+        return None
+    try:
+        return Path(os.path.abspath(os.path.expanduser(text)))
+    except (OSError, ValueError):
+        return None
+
+
+def _key(p: Path) -> Path:
+    try:
+        return Path(os.path.normcase(os.path.realpath(p)))
+    except (OSError, ValueError):
+        return Path(os.path.normcase(str(p)))
+
+
+def _inside(child: Path, parent: Path) -> bool:
+    c, p = _key(child), _key(parent)
+    return c == p or p in c.parents
+
+
+def can_read(p: Path) -> bool:
+    try:
+        next(iter(os.scandir(p)), None)
+        return os.access(p, os.R_OK)
+    except OSError:
+        return False
+
+
+def can_write(p: Path) -> bool:
+    try:
+        fd, name = tempfile.mkstemp(prefix=".syncx-check-", dir=p)
+        os.close(fd)
+        os.remove(name)
+        return True
+    except OSError:
+        return False
+
+
+def validate(source_raw, dest_raw, existing: list[Connection], editing_id: str | None = None,
+             require_shared_drive: bool = True, mounts: list[drive.DriveMount] | None = None) -> ValidationResult:
+    source = _clean(source_raw)
+    dest = _clean(dest_raw)
+    if source is None:
+        return ValidationResult(False, "Choose your local work folder.")
+    if dest is None:
+        return ValidationResult(False, "Choose a Gloria Shared Drive destination folder.")
+    if not source.is_dir():
+        return ValidationResult(False, f"The local folder does not exist: {source}")
+    if not dest.is_dir():
+        return ValidationResult(False, f"The destination folder is not reachable. Is Google Drive running? {dest}")
+    if _key(source) == _key(dest):
+        return ValidationResult(False, "The local folder and the destination cannot be the same folder.")
+    if _inside(dest, source):
+        return ValidationResult(False, "The destination is inside the local folder. That would copy files into themselves.")
+    if _inside(source, dest):
+        return ValidationResult(False, "The local folder is inside the destination. Pick a folder outside Google Drive.")
+    sd = drive.shared_drive_for(dest, mounts)
+    if require_shared_drive and sd is None:
+        return ValidationResult(False, "The destination must be a folder inside a Gloria Shared Drive (Google Drive > Shared drives).")
+    if sd is not None and not sd.is_gloria and require_shared_drive:
+        return ValidationResult(False, f"'{sd.name}' is not a Gloria Shared Drive. Use Gloria_Brain or gloria drive ai.")
+    if not can_read(source):
+        return ValidationResult(False, "SyncX cannot read the local folder. Check its permissions.")
+    if not can_write(dest):
+        return ValidationResult(False, "You do not have permission to add files to this destination.")
+    for c in existing:
+        if c.id == editing_id or not c.active:
+            continue
+        cs, cd = Path(c.source_path), Path(c.dest_path)
+        if _key(cs) == _key(source) and _key(cd) == _key(dest):
+            return ValidationResult(False, "This folder connection already exists.")
+        if _key(cd) == _key(dest) and (_inside(source, cs) or _inside(cs, source)):
+            return ValidationResult(False, "Another connection already copies these files to the same destination. That would make duplicate copies.")
+        if _inside(dest, cs) or _inside(cs, dest):
+            return ValidationResult(False, "This destination overlaps another connection's local folder.")
+        if _inside(source, cd) or _inside(cd, source):
+            return ValidationResult(False, "This local folder overlaps another connection's destination. That would copy files in a loop.")
+    return ValidationResult(True, "", source, dest, sd.name if sd else None)
