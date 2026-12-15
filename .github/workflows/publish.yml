@@ -1,0 +1,37 @@
+name: Publish installers to the installers branch
+
+# Copies the installers built by a "Test and build installers" run into the `installers` branch,
+# so they can be fetched with plain git (and copied to the Gloria Shared Drive).
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id of the build to publish"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: out
+          merge-multiple: true
+      - name: Commit to installers branch
+        run: |
+          ls -la out
+          git init -q pub && cd pub
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin installers && git checkout -q FETCH_HEAD || git checkout -q --orphan installers
+          git checkout -q -B installers
+          cp ../out/SyncX-Setup.exe ../out/SyncX-mac-*.dmg . 2>/dev/null || true
+          printf "Built by run ${{ inputs.run_id }}\n" > BUILD.txt
+          git add -A
+          git -c user.name="SyncX build" -c user.email="automation@gloriaworld.in" commit -qm "Installers from run ${{ inputs.run_id }}" || echo "nothing new"
+          git push -q origin installers
