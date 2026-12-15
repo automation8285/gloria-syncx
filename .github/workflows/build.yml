@@ -59,9 +59,10 @@ jobs:
   macos:
     needs: test
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - { runner: macos-14, arch: AppleSilicon }
+          - { runner: macos-latest, arch: AppleSilicon }
           - { runner: macos-13, arch: Intel }
     runs-on: ${{ matrix.runner }}
     steps:
