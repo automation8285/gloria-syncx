@@ -18,7 +18,9 @@ def app(qapp):
 
 
 def isha_dest(gdrive):
-    return gdrive / "Shared drives" / "gloria drive ai" / "Team Members" / "Isha"
+    d = gdrive / "Shared drives" / "gloria drive ai" / "Team Members" / "Isha" / "Inbox"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 
 
 def test_regression_employee_dropdown_not_empty(qtbot, db, app):

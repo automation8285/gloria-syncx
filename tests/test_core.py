@@ -23,7 +23,7 @@ def test_registry_has_exactly_ten_named_employees():
 
 
 def test_destination_suggestion():
-    assert suggested_destination_parts(by_key("isha")) == ("Team Members", "Isha")
+    assert suggested_destination_parts(by_key("isha")) == ("Team Members", "Isha", "Inbox")
     assert suggested_destination_parts(by_key("rishab")) == ("007_OWNER", "Inbox")
 
 
@@ -242,3 +242,21 @@ def test_launch_agent_plist(home):
     d = plistlib.loads(scheduler.launch_agent_plist(["/Applications/SyncX.app/Contents/MacOS/SyncX", "--background"]))
     assert d["Label"] == "in.gloriaworld.syncx" and d["RunAtLoad"] is True
     assert d["ProgramArguments"][-1] == "--background"
+
+
+def test_members_only_into_their_own_inbox(gdrive, tmp_path):
+    root = gdrive / "Shared drives" / "gloria drive ai"
+    for n in ("Isha", "Amit"):
+        (root / "Team Members" / n / "Inbox").mkdir(parents=True, exist_ok=True)
+    src = tmp_path / "w"
+    src.mkdir()
+    ok = validate(str(src), str(root / "Team Members" / "Isha" / "Inbox"), [], employee_key="isha")
+    assert ok.ok, ok.message
+    (root / "Team Members" / "Isha" / "Inbox" / "Skoda").mkdir()
+    assert validate(str(src), str(root / "Team Members" / "Isha" / "Inbox" / "Skoda"), [], employee_key="isha").ok
+    for bad in (root / "Team Members" / "Amit" / "Inbox", root / "Team Members" / "Isha", root / "007_OWNER" / "Inbox"):
+        r = validate(str(src), str(bad), [], employee_key="isha")
+        assert not r.ok and "Inbox" in r.message
+    (root / "007_OWNER" / "Inbox").mkdir(parents=True, exist_ok=True)
+    assert validate(str(src), str(root / "007_OWNER" / "Inbox"), [], employee_key="rishab").ok
+    assert not validate(str(src), str(root / "Team Members" / "Isha" / "Inbox"), [], employee_key="rakesh").ok

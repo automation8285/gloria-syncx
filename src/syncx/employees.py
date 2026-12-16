@@ -47,4 +47,4 @@ def suggested_destination_parts(emp: Employee) -> tuple[str, ...]:
     """Path parts inside the Shared Drive that this employee usually copies into."""
     if emp.role == OWNER:
         return OWNER_INTAKE
-    return (TEAM_ROOT, emp.team_folder or emp.name)
+    return (TEAM_ROOT, emp.team_folder or emp.name, "Inbox")

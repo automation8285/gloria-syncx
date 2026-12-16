@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 env:
-  SYNCX_VERSION: "3.0.1"
+  SYNCX_VERSION: "3.0.2"
 
 jobs:
   test:

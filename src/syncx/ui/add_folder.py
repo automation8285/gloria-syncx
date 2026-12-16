@@ -168,7 +168,8 @@ class AddFolderDialog(QDialog):
             self.save_btn.setEnabled(False)
             return False
         r = validate(self.source.text(), self.dest.text(), self._existing(),
-                     self.editing.id if self.editing else None, mounts=self.mounts)
+                     self.editing.id if self.editing else None, mounts=self.mounts,
+                     employee_key=self.employee.key if self.employee else None)
         self.status.setObjectName("Ok" if r.ok else "Error")
         self.status.setText(f"Ready. Files will be copied to {r.shared_drive}." if r.ok else r.message)
         self._restyle()
@@ -181,7 +182,8 @@ class AddFolderDialog(QDialog):
 
     def show_preview(self) -> None:
         r = validate(self.source.text(), self.dest.text(), self._existing(),
-                     self.editing.id if self.editing else None, mounts=self.mounts)
+                     self.editing.id if self.editing else None, mounts=self.mounts,
+                     employee_key=self.employee.key if self.employee else None)
         if not r.ok:
             self.check()
             return
@@ -201,7 +203,8 @@ class AddFolderDialog(QDialog):
         if not self.employee:
             return
         r = validate(self.source.text(), self.dest.text(), self._existing(),
-                     self.editing.id if self.editing else None, mounts=self.mounts)
+                     self.editing.id if self.editing else None, mounts=self.mounts,
+                     employee_key=self.employee.key if self.employee else None)
         if not r.ok:
             self.check()
             return

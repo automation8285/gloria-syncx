@@ -63,8 +63,24 @@ def can_write(p: Path) -> bool:
         return False
 
 
+def own_inbox_problem(dest: Path, shared_root: Path, employee_key: str | None) -> str | None:
+    """Members may copy only into Team Members/<own name>/Inbox, owners only into 007_OWNER/Inbox.
+    Gloria's filing reads files from these Inboxes only, so anything else would never be filed."""
+    from .employees import by_key, suggested_destination_parts
+
+    emp = by_key(employee_key)
+    if emp is None:
+        return None
+    inbox = shared_root.joinpath(*suggested_destination_parts(emp))
+    if _inside(dest, inbox):
+        return None
+    where = " > ".join(suggested_destination_parts(emp))
+    return f"Choose your own Inbox: {where} in the Gloria Shared Drive. Files anywhere else are not filed."
+
+
 def validate(source_raw, dest_raw, existing: list[Connection], editing_id: str | None = None,
-             require_shared_drive: bool = True, mounts: list[drive.DriveMount] | None = None) -> ValidationResult:
+             require_shared_drive: bool = True, mounts: list[drive.DriveMount] | None = None,
+             employee_key: str | None = None) -> ValidationResult:
     source = _clean(source_raw)
     dest = _clean(dest_raw)
     if source is None:
@@ -86,6 +102,10 @@ def validate(source_raw, dest_raw, existing: list[Connection], editing_id: str |
         return ValidationResult(False, "The destination must be a folder inside a Gloria Shared Drive (Google Drive > Shared drives).")
     if sd is not None and not sd.is_gloria and require_shared_drive:
         return ValidationResult(False, f"'{sd.name}' is not a Gloria Shared Drive. Use Gloria_Brain or gloria drive ai.")
+    if sd is not None and employee_key:
+        problem = own_inbox_problem(dest, sd.path, employee_key)
+        if problem:
+            return ValidationResult(False, problem)
     if not can_read(source):
         return ValidationResult(False, "Gloria Sync Manager cannot read the local folder. Check its permissions.")
     if not can_write(dest):
