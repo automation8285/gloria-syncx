@@ -30,7 +30,7 @@ EMPLOYEES: tuple[Employee, ...] = (
     Employee("shakil", "Shakil", MEMBER, "Shakil"),
     Employee("vedashree", "Vedashree", MEMBER, "Vedashree"),
     Employee("isha", "Isha", MEMBER, "Isha"),
-    Employee("mehak", "Mehak", MEMBER, "Mehak"),
+    Employee("mehak", "Mehek", MEMBER, "Mehek"),
     Employee("smriti", "Smriti", MEMBER, "Smriti"),
 )
 

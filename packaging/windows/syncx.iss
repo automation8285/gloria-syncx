@@ -1,7 +1,7 @@
 ; Inno Setup script: a real Windows installer (SyncX-Setup-x.y.z.exe), per user, no admin needed.
 #define AppVersion GetEnv("SYNCX_VERSION")
 #if AppVersion == ""
-  #define AppVersion "3.1.2"
+  #define AppVersion "3.1.3"
 #endif
 
 [Setup]
