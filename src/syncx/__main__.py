@@ -21,6 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--uninstall-schedule", action="store_true")
     g.add_argument("--version", action="store_true")
     args, _ = ap.parse_known_args(argv)
+    _no_windows_disk_popups()
 
     from . import __version__, logging_setup
 
@@ -52,6 +53,19 @@ def main(argv: list[str] | None = None) -> int:
 
     from .ui.app import run_gui
     return run_gui()
+
+
+def _no_windows_disk_popups() -> None:
+    """Windows: an empty card reader or a removed USB drive must fail at once, not open a hidden
+    "Insert a disk" box that blocks the app until someone clicks it."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x8000)  # SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":

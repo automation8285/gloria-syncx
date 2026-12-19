@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -80,12 +81,16 @@ class AddFolderDialog(QDialog):
         g.addWidget(self.source_btn, 3, 1)
         self.drive_pick = QComboBox()
         g.addWidget(self.drive_pick, 3, 0, 1, 2)
+        # Fixed lines, no word wrap, and the space is kept when hidden: on some Windows laptops a
+        # wrapped label that appears made the window resize itself without end (3.1.0 froze there).
         self.drive_note = label(
-            "Everything you keep on this drive is copied: Desktop, Documents, Downloads, Pictures, Videos and every "
-            "folder you made. Left out: Windows and installed programs, app data, program files (.exe, .msi), files "
-            "that are only in OneDrive or iCloud and not on this computer, Google Drive itself, and salary, bank, KYC "
-            "and password files (Gloria team rule). Large drives are copied a few GB at a time, so the laptop's disk "
-            "never fills up.", "Muted", wrap=True)
+            "Everything you keep on the drive is copied: Desktop, Documents, Downloads,\n"
+            "Pictures, Videos, Music and every folder you made. Left out: Windows and\n"
+            "programs, app data, program files (.exe, .msi), files only in OneDrive or\n"
+            "iCloud, Google Drive itself, and salary, bank, KYC and password files.", "Muted")
+        keep = self.drive_note.sizePolicy()
+        keep.setRetainSizeWhenHidden(True)
+        self.drive_note.setSizePolicy(keep)
         g.addWidget(self.drive_note, 4, 0, 1, 2)
 
         g.addWidget(label("Gloria Shared Drive", "CardTitle"), 5, 0, 1, 2)
@@ -255,20 +260,22 @@ class AddFolderDialog(QDialog):
             skip = [r.dest, *(m.root for m in self.mounts), *(c.dest_path for c in self._existing())]
             filt = wholedrive.WholeDriveFilter(r.source, skip_paths=skip)
             base = base / wholedrive.folder_name_for(r.source)
+        # The window must never hang: stop counting after 20000 files or 2 seconds.
         count, size, sample, capped = 0, 0, [], False
+        deadline = time.monotonic() + 2.0
         for _abs, rel, st in _walk(r.source, filt):
             count += 1
             size += st.st_size
             if len(sample) < 5:
                 sample.append(str(base / rel))
-            if count >= 20000:
+            if count >= 20000 or (count % 200 == 0 and time.monotonic() > deadline):
                 capped = True
                 break
         more = "+" if capped else ""
         lines = [f"{count}{more} file(s), {size / 1_048_576:.1f}{more} MB will be checked. Examples of where they go:"]
         lines += [f"  {s}" for s in sample] or ["  (nothing to copy)"]
         if filt is not None and filt.summary():
-            lines.append(filt.summary() + ("" if not capped else " (in the first 20000 files)"))
+            lines.append(filt.summary() + ("" if not capped else f" (in the first {count} files)"))
         self.preview.setText("\n".join(lines))
 
     def save(self) -> None:

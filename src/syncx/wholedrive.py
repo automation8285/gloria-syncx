@@ -264,6 +264,16 @@ def _volume_name(root: str) -> str:
         return ""
 
 
+def _has_media(root: str) -> bool:
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.kernel32.GetVolumeInformationW(ctypes.c_wchar_p(root), None, 0, None, None,
+                                                                 None, None, 0))
+    except Exception:
+        return False
+
+
 def local_drives(mount_roots: list[str | Path] | None = None) -> list[LocalDrive]:
     """Drives on this computer a person can copy whole. Google Drive's own drive is never offered."""
     extra = os.environ.get("SYNCX_LOCAL_DRIVES")  # tests and unusual setups; os.pathsep separated
@@ -286,10 +296,15 @@ def local_drives(mount_roots: list[str | Path] | None = None) -> list[LocalDrive
             k32, mask = None, 0
         for i, letter in enumerate(string.ascii_uppercase):
             root = f"{letter}:\\"
+            if _norm(root) in mounts:  # Google Drive's own drive: never offered, never touched
+                continue
             if k32 is not None:
                 if not mask & (1 << i):
                     continue
-                if k32.GetDriveTypeW(ctypes.c_wchar_p(root)) not in (2, 3):  # removable, fixed
+                kind = k32.GetDriveTypeW(ctypes.c_wchar_p(root))
+                if kind not in (2, 3):  # removable, fixed
+                    continue
+                if kind == 2 and not _has_media(root):  # an empty card reader
                     continue
             try:
                 if not os.path.isdir(root):
@@ -297,7 +312,7 @@ def local_drives(mount_roots: list[str | Path] | None = None) -> list[LocalDrive
             except OSError:
                 continue
             vol = _volume_name(root)
-            if _norm(root) in mounts or vol.casefold() == "google drive":
+            if vol.casefold() == "google drive":
                 continue
             label = f"{letter}: drive" + (f" ({vol})" if vol else "")
             out.append(LocalDrive(Path(root), label, "windows_drive"))
