@@ -17,7 +17,7 @@ from syncx.validation import validate
 
 def test_registry_has_exactly_ten_named_employees():
     names = [e.name for e in EMPLOYEES]
-    assert names == ["Rakesh", "Rishab", "Moin", "Amit", "Sagnik", "Shakil", "Vedashree", "Isha", "Mehak", "Smriti"]
+    assert names == ["Rakesh", "Rishab", "Moin", "Amit", "Sagnik", "Shakil", "Vedashree", "Isha", "Mehek", "Smriti"]
     assert [e.name for e in EMPLOYEES if e.role == "Owner"] == ["Rakesh", "Rishab"]
     assert not any(n.lower().startswith(("member", "employee")) for n in names)
 
