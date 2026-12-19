@@ -149,7 +149,6 @@ def test_whole_drive_can_be_chosen_saved_and_synced(qtbot, db, app, gdrive, tmp_
     make_file(c_drive / "Users" / "isha" / "Pictures" / "Family" / "home.jpg", "photo")
     make_file(c_drive / "Windows" / "System32" / "x.dll", "system")
     make_file(c_drive / "Users" / "isha" / "Downloads" / "setup.exe", "installer")
-    monkeypatch.setenv("SYNCX_LOCAL_DRIVES", str(c_drive))
     db.select_employee("isha")
     db.set_setting("whole_drive_free_gb", "0.001")
     win = MainWindow(db)
@@ -157,10 +156,9 @@ def test_whole_drive_can_be_chosen_saved_and_synced(qtbot, db, app, gdrive, tmp_
 
     def fake_exec(self):
         self.drive_combo.setCurrentIndex(1)
-        assert not self.drive_pick.isVisibleTo(self) and self.source.isVisibleTo(self)
         self.kind.setCurrentIndex(1)
-        assert self.whole_drive and self.drive_pick.isVisibleTo(self) and not self.source.isVisibleTo(self)
-        assert self.drive_pick.count() == 1 and self.source.text() == str(c_drive)
+        assert self.whole_drive and self.source.isVisibleTo(self)
+        self.source.setText(str(c_drive))
         self.dest.setText(str(isha_dest(gdrive)))
         assert self.check(), self.status.text()
         self.show_preview()

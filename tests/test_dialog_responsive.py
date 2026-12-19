@@ -46,7 +46,7 @@ SCRIPT = textwrap.dedent(r'''
         mark("SWITCHED %d" % i)
         pump(1.5)
         mark("WHOLE %d %dx%d %s | %s" % (i, dlg.width(), dlg.height(), dlg.source.text(), dlg.status.text()))
-        assert dlg.whole_drive and dlg.source.text()
+        assert dlg.whole_drive
         dlg.kind.setCurrentIndex(0)
         pump(1.5)
         mark("FOLDER %d %dx%d" % (i, dlg.width(), dlg.height()))

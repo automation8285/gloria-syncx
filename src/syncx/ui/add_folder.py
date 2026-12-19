@@ -79,8 +79,6 @@ class AddFolderDialog(QDialog):
         self.source_btn = QPushButton("Browse…")
         g.addWidget(self.source, 3, 0)
         g.addWidget(self.source_btn, 3, 1)
-        self.drive_pick = QComboBox()
-        g.addWidget(self.drive_pick, 3, 0, 1, 2)
         # Fixed lines, no word wrap, and the space is kept when hidden: on some Windows laptops a
         # wrapped label that appears made the window resize itself without end (3.1.0 froze there).
         self.drive_note = label(
@@ -132,15 +130,12 @@ class AddFolderDialog(QDialog):
         self.source.textChanged.connect(self.check)
         self.dest.textChanged.connect(self.check)
         self.kind.currentIndexChanged.connect(self._kind_changed)
-        self.drive_pick.currentIndexChanged.connect(self._drive_picked)
 
         self._fill_drives()
-        self._fill_local_drives(editing.source_path if editing and editing.mode == wholedrive.WHOLE_DRIVE else None)
         if editing:
             if editing.mode == wholedrive.WHOLE_DRIVE:
                 self.kind.setCurrentIndex(1)
-            else:
-                self.source.setText(editing.source_path)
+            self.source.setText(editing.source_path)
             self.dest.setText(editing.dest_path)
         self._kind_changed()
         self.check()
@@ -150,39 +145,15 @@ class AddFolderDialog(QDialog):
     def whole_drive(self) -> bool:
         return self.kind.currentData() == wholedrive.WHOLE_DRIVE
 
-    def _fill_local_drives(self, current: str | None = None) -> None:
-        self.drive_pick.blockSignals(True)
-        self.drive_pick.clear()
-        drives = wholedrive.local_drives([m.root for m in self.mounts])
-        for d in drives:
-            self.drive_pick.addItem(d.label, str(d.path))
-        if current and all(os.path.normcase(str(d.path)) != os.path.normcase(current) for d in drives):
-            self.drive_pick.addItem(f"{current} (not connected now)", current)
-        if current:
-            for i in range(self.drive_pick.count()):
-                if os.path.normcase(self.drive_pick.itemData(i)) == os.path.normcase(current):
-                    self.drive_pick.setCurrentIndex(i)
-        if not self.drive_pick.count():
-            self.drive_pick.addItem("No drive found on this computer", None)
-        self.drive_pick.blockSignals(False)
-
     def _kind_changed(self) -> None:
+        # No automatic drive scan (19 Dec 2026: scanning drives froze some laptops). The person
+        # types or browses the drive, for example C:\ or D:\, exactly like a folder.
         whole = self.whole_drive
-        self.source.setVisible(not whole)
-        self.source_btn.setVisible(not whole)
-        self.drive_pick.setVisible(whole)
         self.drive_note.setVisible(whole)
-        self.source_title.setText("Laptop drive to copy" if whole else "Local work folder")
+        self.source_title.setText("Laptop drive to copy (for example C:\\ or D:\\)" if whole else "Local work folder")
+        self.source.setPlaceholderText("For example C:\\" if whole else "For example D:\\Work\\Proposals")
         self.preview.setText("")
-        if whole:
-            self._drive_picked()
-        elif self.editing is None or self.editing.mode == wholedrive.WHOLE_DRIVE:
-            self.source.setText("")
         self.check()
-
-    def _drive_picked(self) -> None:
-        if self.whole_drive:
-            self.source.setText(self.drive_pick.currentData() or "")
 
     # ---------- drives ----------
     def _fill_drives(self) -> None:
@@ -212,7 +183,8 @@ class AddFolderDialog(QDialog):
 
     # ---------- browse ----------
     def browse_source(self) -> None:
-        path = pick_folder(self, "Choose your local work folder", _start_dir(self.source.text()))
+        title = "Choose the drive to copy (pick the drive itself, for example C:\\)" if self.whole_drive else "Choose your local work folder"
+        path = pick_folder(self, title, _start_dir(self.source.text()))
         if path:
             self.source.setText(os.path.normpath(path))
 
