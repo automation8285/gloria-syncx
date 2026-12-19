@@ -17,7 +17,8 @@ from typing import Any, Iterator
 from . import paths
 from .employees import EMPLOYEES, by_key
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+CONNECTION_MODES = ("copy_new_and_changed", "whole_drive")
 
 MIGRATIONS: dict[int, str] = {
     1: """
@@ -99,6 +100,10 @@ MIGRATIONS: dict[int, str] = {
     """,
     2: """
     CREATE INDEX file_revisions_sha ON file_revisions(connection_id, sha256);
+    """,
+    # 3.1.0: whole drives keep many receipts; the same-content check must not scan them all.
+    3: """
+    CREATE INDEX IF NOT EXISTS sync_receipts_sha ON sync_receipts(connection_id, sha256);
     """,
 }
 
@@ -238,33 +243,53 @@ class Database:
             )
 
     # ---------- connections ----------
-    def add_connection(self, employee_key: str, source: str, dest: str, shared_drive: str | None) -> Connection:
+    def add_connection(self, employee_key: str, source: str, dest: str, shared_drive: str | None,
+                       mode: str = "copy_new_and_changed") -> Connection:
+        """mode: "copy_new_and_changed" for a folder, "whole_drive" for a whole laptop drive."""
+        if mode not in CONNECTION_MODES:
+            raise ValueError(f"Unknown connection mode: {mode!r}")
         cid = uuid.uuid4().hex
         ts = now_iso()
         with self.tx():
             self.conn.execute(
-                """INSERT INTO folder_connections(id,employee_key,source_path,dest_path,shared_drive,
-                   created_at,updated_at) VALUES (?,?,?,?,?,?,?)""",
-                (cid, employee_key, source, dest, shared_drive, ts, ts),
+                """INSERT INTO folder_connections(id,employee_key,source_path,dest_path,shared_drive,mode,
+                   created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)""",
+                (cid, employee_key, source, dest, shared_drive, mode, ts, ts),
             )
         c = self.connection(cid)
         assert c is not None
         return c
 
-    def update_connection_paths(self, cid: str, source: str, dest: str, shared_drive: str | None) -> None:
+    def update_connection_paths(self, cid: str, source: str, dest: str, shared_drive: str | None,
+                                mode: str | None = None) -> None:
+        if mode is not None and mode not in CONNECTION_MODES:
+            raise ValueError(f"Unknown connection mode: {mode!r}")
         with self.tx():
             old = self.connection(cid)
             if old is None or not old.active:
                 raise ValueError("Connection no longer exists")
+            mode = mode or old.mode
             self.conn.execute(
-                """UPDATE folder_connections SET source_path=?, dest_path=?, shared_drive=?, updated_at=?,
+                """UPDATE folder_connections SET source_path=?, dest_path=?, shared_drive=?, mode=?, updated_at=?,
                    last_status='pending' WHERE id=?""",
-                (source, dest, shared_drive, now_iso(), cid),
+                (source, dest, shared_drive, mode, now_iso(), cid),
             )
-            if old.source_path != source or old.dest_path != dest:
+            if old.source_path != source or old.dest_path != dest or old.mode != mode:
                 # A different mapping is a different set of copies; start its receipts fresh.
                 self.conn.execute("DELETE FROM sync_receipts WHERE connection_id=?", (cid,))
                 self.conn.execute("DELETE FROM pending_operations WHERE connection_id=?", (cid,))
+                self.conn.execute("DELETE FROM settings WHERE key=?", (f"drive_folder:{cid}",))
+
+    def drive_folder(self, cid: str, source: str | Path) -> str:
+        """The folder inside the Inbox that holds a whole drive's copy, fixed when first used."""
+        key = f"drive_folder:{cid}"
+        name = self.get_setting(key)
+        if not name:
+            from .wholedrive import folder_name_for
+
+            name = folder_name_for(source)
+            self.set_setting(key, name)
+        return name
 
     def remove_connection(self, cid: str) -> None:
         with self.tx():

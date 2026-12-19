@@ -90,7 +90,9 @@ class Background:
                 if not event.is_directory:
                     wake.set()
 
-        wanted = {c.source_path for c in self.db.connections(key) if not c.paused}
+        # A whole drive is not watched: Windows and apps write to it all the time, so a watch would
+        # rescan the drive every few seconds. Its own schedule (every 30 minutes) finds new files.
+        wanted = {c.source_path for c in self.db.connections(key) if not c.paused and c.mode != "whole_drive"}
         for path in list(self._watched):
             if path not in wanted:
                 try:

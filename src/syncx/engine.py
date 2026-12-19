@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from . import drive
+from . import drive, wholedrive
 from .db import Connection, Database, Receipt, now_iso
 from .locks import FileLock, LockBusy
 
@@ -61,7 +61,8 @@ class Progress:
 class RunResult:
     connection_id: str
     status: str  # ok, partial, error, busy, skipped, drive_disconnected, cancelled, removed
-    counts: dict[str, int] = field(default_factory=lambda: dict(seen=0, copied=0, already=0, conflicts=0, errors=0))
+    counts: dict[str, int] = field(default_factory=lambda: dict(seen=0, copied=0, already=0, conflicts=0, errors=0,
+                                                                 skipped=0))
     message: str = ""
 
 
@@ -92,11 +93,14 @@ def conflict_name(rel: Path, when: datetime | None = None) -> Path:
     return rel.with_name(f"{rel.stem} (SyncX {stamp}){rel.suffix}")
 
 
-def _walk(root: Path):
-    """Yield (abs_path, rel_path, stat) for regular files, without following links or junctions."""
-    stack = [root]
+def _walk(root: Path, filt: "wholedrive.WholeDriveFilter | None" = None):
+    """Yield (abs_path, rel_path, stat) for regular files, without following links or junctions.
+
+    With a whole-drive filter, the operating system, programs, app data, cloud-only files and
+    rule-6 files are left out (the filter counts them)."""
+    stack: list[tuple[Path, int]] = [(root, 0)]  # folder, how deep below root its entries are
     while stack:
-        d = stack.pop()
+        d, depth = stack.pop()
         try:
             it = os.scandir(d)
         except OSError as e:
@@ -110,12 +114,15 @@ def _walk(root: Path):
                         continue
                     if entry.is_dir(follow_symlinks=False):
                         if name.lower() not in IGNORED_DIRS and not name.startswith(TEMP_PREFIX):
-                            stack.append(Path(entry.path))
+                            if filt is None or not filt.skip_dir(entry, depth, d.name):
+                                stack.append((Path(entry.path), depth + 1))
                         continue
                     if not entry.is_file(follow_symlinks=False) or is_ignored_name(name):
                         continue
                     st = entry.stat(follow_symlinks=False)
                     if not stat.S_ISREG(st.st_mode):
+                        continue
+                    if filt is not None and filt.skip_file(name, st):
                         continue
                     p = Path(entry.path)
                     yield p, p.relative_to(root), st
@@ -159,13 +166,26 @@ class SyncEngine:
 
     def run_all(self, employee_key: str, trigger: str = "scheduled") -> list[RunResult]:
         out = []
-        for c in self.db.connections(employee_key):
+        # Folder connections first; a whole drive can take long and must not hold them up.
+        conns = sorted(self.db.connections(employee_key), key=lambda c: c.mode == wholedrive.WHOLE_DRIVE)
+        recheck = self._setting("whole_drive_recheck_minutes", wholedrive.DEFAULT_RECHECK_MINUTES)
+        for c in conns:
             if self.cancel.is_set():
                 break
+            if (c.mode == wholedrive.WHOLE_DRIVE and trigger == "scheduled"
+                    and not wholedrive.recheck_due(c.last_status, c.last_sync_at, recheck)):
+                continue
             # Re-read each time: the window may have removed or paused it a moment ago.
             if self.db.is_connection_runnable(c.id):
                 out.append(self.run_connection(c.id, trigger))
         return out
+
+    def _setting(self, key: str, default: float) -> float:
+        try:
+            v = float(self.db.get_setting(key, str(default)) or default)
+            return v if v > 0 else default
+        except (TypeError, ValueError):
+            return default
 
     # ---------- internals ----------
     def _check_alive(self, cid: str) -> None:
@@ -177,33 +197,66 @@ class SyncEngine:
     def _run_locked(self, conn: Connection, trigger: str) -> RunResult:
         res = RunResult(conn.id, "ok")
         src, dst = Path(conn.source_path), Path(conn.dest_path)
+        whole = conn.mode == wholedrive.WHOLE_DRIVE
         if not drive.available(dst):
             self.db.set_connection_status(conn.id, "drive_disconnected", "Google Drive destination is not reachable")
             self.on_progress(Progress(conn.id, state="drive_disconnected"))
             return RunResult(conn.id, "drive_disconnected", message="Google Drive destination is not reachable")
         if not src.is_dir():
-            self.db.set_connection_status(conn.id, "error", "Local folder is missing")
-            return RunResult(conn.id, "error", message="Local folder is missing")
+            msg = "The drive is not connected to this computer" if whole else "Local folder is missing"
+            self.db.set_connection_status(conn.id, "error", msg)
+            return RunResult(conn.id, "error", message=msg)
+
+        filt = None
+        dst_root = dst
+        self._whole = whole
+        if whole:
+            # Never walk into Google Drive itself or any destination: that would copy Drive into Drive.
+            skip = [dst, *(m.root for m in drive.detect()),
+                    *(c.dest_path for c in self.db.connections(conn.employee_key))]
+            filt = wholedrive.WholeDriveFilter(src, skip_paths=skip)
+            dst_root = dst / self.db.drive_folder(conn.id, src)
+            gib = 1024 ** 3
+            budget_bytes = self._setting("whole_drive_gb_per_run", wholedrive.DEFAULT_GB_PER_RUN) * gib
+            budget_seconds = self._setting("whole_drive_minutes_per_run", wholedrive.DEFAULT_MINUTES_PER_RUN) * 60
+            self._floor = int(self._setting("whole_drive_free_gb", wholedrive.DEFAULT_FREE_GB) * gib)
 
         run_id = self.db.start_run(conn.id, trigger)
         self.db.set_connection_status(conn.id, "syncing")
         prog = Progress(conn.id, state="scanning")
         self.on_progress(prog)
+        more = False
         try:
-            files = list(_walk(src))
+            if whole:
+                # Count first, then stream: a whole drive can hold far too many files to keep in memory.
+                counter = wholedrive.WholeDriveFilter(src, skip_paths=filt.skip_paths, kind=filt.kind)
+                total = 0
+                for _ in _walk(src, counter):
+                    total += 1
+                    if total % 2000 == 0:
+                        self._check_alive(conn.id)
+                files = _walk(src, filt)
+            else:
+                files = list(_walk(src))
+                total = len(files)
             prog.state = "syncing"
-            prog.total = len(files)
-            res.counts["seen"] = len(files)
+            prog.total = total
+            res.counts["seen"] = total
             self.on_progress(prog)
+            started = time.monotonic()
+            copied_bytes = 0
             for abs_path, rel, st in files:
                 self._check_alive(conn.id)
+                if whole and prog.done and (copied_bytes >= budget_bytes or time.monotonic() - started >= budget_seconds):
+                    more = True  # enough for this run; Google Drive uploads, the next run continues
+                    break
                 prog.current = str(rel)
                 prog.fraction = 0.0
                 self._prog = prog
                 self.on_progress(prog)
                 try:
-                    outcome = self._sync_file(conn, abs_path, rel, st, dst)
-                except (_Cancelled, _ConnectionGone):
+                    outcome = self._sync_file(conn, abs_path, rel, st, dst_root)
+                except (_Cancelled, _ConnectionGone, _LowSpace):
                     raise
                 except OSError as e:
                     outcome = "error"
@@ -213,9 +266,11 @@ class SyncEngine:
                         raise _DriveLost() from e
                 if outcome in ("copied",):
                     res.counts["copied"] += 1
+                    copied_bytes += st.st_size
                 elif outcome == "conflict_copy":
                     res.counts["copied"] += 1
                     res.counts["conflicts"] += 1
+                    copied_bytes += st.st_size
                 elif outcome in ("already", "matched"):
                     res.counts["already"] += 1
                 elif outcome == "error":
@@ -224,10 +279,14 @@ class SyncEngine:
                 prog.fraction = 0.0
                 self.on_progress(prog)
             res.status = "partial" if res.counts["errors"] else "ok"
-            status = "error" if res.counts["errors"] else "synced"
-            self.db.set_connection_status(conn.id, status, None if status == "synced" else
-                                          f"{res.counts['errors']} file(s) failed", synced=True,
-                                          copied_delta=res.counts["copied"])
+            if more:
+                res.message = "More files to copy. The next run continues where this one stopped."
+                self.db.set_connection_status(conn.id, "continuing", res.message, copied_delta=res.counts["copied"])
+            else:
+                status = "error" if res.counts["errors"] else "synced"
+                self.db.set_connection_status(conn.id, status, None if status == "synced" else
+                                              f"{res.counts['errors']} file(s) failed", synced=True,
+                                              copied_delta=res.counts["copied"])
             prog.state = "completed"
         except _Cancelled:
             res.status, res.message, prog.state = "cancelled", "Stopped", "cancelled"
@@ -239,6 +298,12 @@ class SyncEngine:
             c = self.db.connection(conn.id)
             if c is not None and c.active:
                 self.db.set_connection_status(conn.id, "paused", copied_delta=res.counts["copied"])
+        except _LowSpace:
+            gb = getattr(self, "_floor", 0) // 1024 ** 3
+            res.status, prog.state = "low_space", "completed"
+            res.message = (f"Waiting: less than {gb} GB free on this computer. Google Drive uploads what is "
+                           "already copied, then copying continues by itself.")
+            self.db.set_connection_status(conn.id, "low_space", res.message, copied_delta=res.counts["copied"])
         except _DriveLost:
             res.status, res.message, prog.state = "drive_disconnected", "Google Drive disconnected", "drive_disconnected"
             self.db.set_connection_status(conn.id, "drive_disconnected", res.message, copied_delta=res.counts["copied"])
@@ -247,7 +312,13 @@ class SyncEngine:
             res.status, res.message, prog.state = "error", f"{type(e).__name__}: {e}", "error"
             self.db.set_connection_status(conn.id, "error", res.message)
         finally:
-            self.db.finish_run(run_id, res.status, res.counts, res.message or None)
+            note = res.message or None
+            if filt is not None:
+                res.counts["skipped"] = sum(n for k, n in filt.skipped.items() if not k.startswith("folders: "))
+                left_out = filt.summary()
+                if left_out:
+                    note = f"{note} {left_out}" if note else left_out
+            self.db.finish_run(run_id, res.status, res.counts, note)
             self.on_progress(prog)
         return res
 
@@ -298,6 +369,8 @@ class SyncEngine:
                 n += 1
             outcome = "conflict_copy"
         self._check_alive(conn.id)
+        if getattr(self, "_whole", False) and not wholedrive.enough_space(st.st_size, getattr(self, "_floor", 0)):
+            raise _LowSpace()
         self._copy_verified(src, target, sha, st)
         # Source changed while we copied? Keep the copy, but do not record a receipt for it.
         st2 = src.stat()
@@ -352,4 +425,8 @@ class SyncEngine:
 
 
 class _DriveLost(Exception):
+    pass
+
+
+class _LowSpace(Exception):
     pass

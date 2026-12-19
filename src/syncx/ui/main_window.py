@@ -101,7 +101,7 @@ class MainWindow(QMainWindow):
         actions = QHBoxLayout()
         actions.addWidget(label("Folder connections", "CardValue"))
         actions.addStretch(1)
-        self.add_btn = QPushButton("Add Folder")
+        self.add_btn = QPushButton("Add Folder or Drive")
         self.add_btn.setObjectName("Primary")
         self.sync_btn = QPushButton("Start Sync")
         self.pause_btn = QPushButton("Pause")
@@ -340,7 +340,9 @@ class MainWindow(QMainWindow):
             self.table.setRowCount(len(conns))
         if conns_changed:
             for i, c in enumerate(conns):
-                vals = [c.source_path, c.dest_path, "Copy new and changed files", None, str(c.files_copied),
+                what = ("Whole drive: new and changed files" if c.mode == "whole_drive"
+                        else "Copy new and changed files")
+                vals = [c.source_path, c.dest_path, what, None, str(c.files_copied),
                         ago(c.last_sync_at), None]
                 for j, v in enumerate(vals):
                     if v is None:
@@ -460,8 +462,9 @@ class MainWindow(QMainWindow):
             self.activity.setText("Google Drive disconnected. Waiting for it to come back.")
 
     def _on_finished(self, results: list) -> None:
-        msgs = [r.message for r in results if r.status in ("error", "drive_disconnected", "busy") and r.message]
-        self.activity.setText(msgs[0] if msgs else "Local copy complete")
+        msgs = [r.message for r in results if r.status in ("error", "drive_disconnected", "busy", "low_space") and r.message]
+        more = [r.message for r in results if r.status in ("ok", "partial") and r.message.startswith("More files")]
+        self.activity.setText(msgs[0] if msgs else (more[0] if more else "Local copy complete"))
 
     def _thread_done(self) -> None:
         if self.thread is not None:

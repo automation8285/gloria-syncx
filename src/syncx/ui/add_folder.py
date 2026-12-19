@@ -1,4 +1,4 @@
-"""Add Folder / Edit Connection dialog."""
+"""Add Folder or Drive / Edit Connection dialog."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QVBoxLayout, QWidget)
 
-from .. import drive
+from .. import drive, wholedrive
 from ..db import Connection, Database
 from ..employees import by_key, suggested_destination_parts
 from ..engine import _walk
@@ -49,13 +49,13 @@ class AddFolderDialog(QDialog):
         self.editing = editing
         self.mounts = drive.detect() if mounts is None else mounts
         self.result_connection: Connection | None = None
-        self.setWindowTitle("Edit connection" if editing else "Add folder")
+        self.setWindowTitle("Edit connection" if editing else "Add folder or drive")
         self.setMinimumWidth(640)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 24, 24, 24)
         root.setSpacing(14)
-        root.addWidget(label("Edit folder connection" if editing else "Add a folder to sync", "H1"))
+        root.addWidget(label("Edit connection" if editing else "Add a folder or a whole drive to sync", "H1"))
         root.addWidget(label("Gloria Sync Manager copies new and changed files from your computer to Gloria's Shared Drive. "
                              "Your files stay where they are. Nothing is ever deleted.", "Muted", wrap=True))
 
@@ -65,23 +65,39 @@ class AddFolderDialog(QDialog):
         g.setHorizontalSpacing(10)
         g.setVerticalSpacing(8)
 
-        g.addWidget(label("Local work folder", "CardTitle"), 0, 0, 1, 2)
+        g.addWidget(label("What to copy", "CardTitle"), 0, 0, 1, 2)
+        self.kind = QComboBox()
+        self.kind.addItem("A folder", wholedrive.FOLDER)
+        self.kind.addItem("A whole drive (for example C: or D:), everything on it", wholedrive.WHOLE_DRIVE)
+        g.addWidget(self.kind, 1, 0, 1, 2)
+
+        self.source_title = label("Local work folder", "CardTitle")
+        g.addWidget(self.source_title, 2, 0, 1, 2)
         self.source = QLineEdit()
         self.source.setPlaceholderText("For example D:\\Work\\Proposals")
         self.source_btn = QPushButton("Browse…")
-        g.addWidget(self.source, 1, 0)
-        g.addWidget(self.source_btn, 1, 1)
+        g.addWidget(self.source, 3, 0)
+        g.addWidget(self.source_btn, 3, 1)
+        self.drive_pick = QComboBox()
+        g.addWidget(self.drive_pick, 3, 0, 1, 2)
+        self.drive_note = label(
+            "Everything you keep on this drive is copied: Desktop, Documents, Downloads, Pictures, Videos and every "
+            "folder you made. Left out: Windows and installed programs, app data, program files (.exe, .msi), files "
+            "that are only in OneDrive or iCloud and not on this computer, Google Drive itself, and salary, bank, KYC "
+            "and password files (Gloria team rule). Large drives are copied a few GB at a time, so the laptop's disk "
+            "never fills up.", "Muted", wrap=True)
+        g.addWidget(self.drive_note, 4, 0, 1, 2)
 
-        g.addWidget(label("Gloria Shared Drive", "CardTitle"), 2, 0, 1, 2)
+        g.addWidget(label("Gloria Shared Drive", "CardTitle"), 5, 0, 1, 2)
         self.drive_combo = QComboBox()
-        g.addWidget(self.drive_combo, 3, 0, 1, 2)
+        g.addWidget(self.drive_combo, 6, 0, 1, 2)
 
-        g.addWidget(label("Destination folder", "CardTitle"), 4, 0, 1, 2)
+        g.addWidget(label("Destination folder", "CardTitle"), 7, 0, 1, 2)
         self.dest = QLineEdit()
         self.dest.setPlaceholderText("A folder inside the Gloria Shared Drive")
         self.dest_btn = QPushButton("Browse…")
-        g.addWidget(self.dest, 5, 0)
-        g.addWidget(self.dest_btn, 5, 1)
+        g.addWidget(self.dest, 8, 0)
+        g.addWidget(self.dest_btn, 8, 1)
         root.addWidget(box)
 
         self.status = label("", "Muted", wrap=True)
@@ -110,12 +126,58 @@ class AddFolderDialog(QDialog):
         self.save_btn.clicked.connect(self.save)
         self.source.textChanged.connect(self.check)
         self.dest.textChanged.connect(self.check)
+        self.kind.currentIndexChanged.connect(self._kind_changed)
+        self.drive_pick.currentIndexChanged.connect(self._drive_picked)
 
         self._fill_drives()
+        self._fill_local_drives(editing.source_path if editing and editing.mode == wholedrive.WHOLE_DRIVE else None)
         if editing:
-            self.source.setText(editing.source_path)
+            if editing.mode == wholedrive.WHOLE_DRIVE:
+                self.kind.setCurrentIndex(1)
+            else:
+                self.source.setText(editing.source_path)
             self.dest.setText(editing.dest_path)
+        self._kind_changed()
         self.check()
+
+    # ---------- folder or whole drive ----------
+    @property
+    def whole_drive(self) -> bool:
+        return self.kind.currentData() == wholedrive.WHOLE_DRIVE
+
+    def _fill_local_drives(self, current: str | None = None) -> None:
+        self.drive_pick.blockSignals(True)
+        self.drive_pick.clear()
+        drives = wholedrive.local_drives([m.root for m in self.mounts])
+        for d in drives:
+            self.drive_pick.addItem(d.label, str(d.path))
+        if current and all(os.path.normcase(str(d.path)) != os.path.normcase(current) for d in drives):
+            self.drive_pick.addItem(f"{current} (not connected now)", current)
+        if current:
+            for i in range(self.drive_pick.count()):
+                if os.path.normcase(self.drive_pick.itemData(i)) == os.path.normcase(current):
+                    self.drive_pick.setCurrentIndex(i)
+        if not self.drive_pick.count():
+            self.drive_pick.addItem("No drive found on this computer", None)
+        self.drive_pick.blockSignals(False)
+
+    def _kind_changed(self) -> None:
+        whole = self.whole_drive
+        self.source.setVisible(not whole)
+        self.source_btn.setVisible(not whole)
+        self.drive_pick.setVisible(whole)
+        self.drive_note.setVisible(whole)
+        self.source_title.setText("Laptop drive to copy" if whole else "Local work folder")
+        self.preview.setText("")
+        if whole:
+            self._drive_picked()
+        elif self.editing is None or self.editing.mode == wholedrive.WHOLE_DRIVE:
+            self.source.setText("")
+        self.check()
+
+    def _drive_picked(self) -> None:
+        if self.whole_drive:
+            self.source.setText(self.drive_pick.currentData() or "")
 
     # ---------- drives ----------
     def _fill_drives(self) -> None:
@@ -160,6 +222,11 @@ class AddFolderDialog(QDialog):
     def _existing(self) -> list[Connection]:
         return self.db.connections(self.employee.key) if self.employee else []
 
+    def _validate(self):
+        return validate(self.source.text(), self.dest.text(), self._existing(),
+                        self.editing.id if self.editing else None, mounts=self.mounts,
+                        employee_key=self.employee.key if self.employee else None, whole_drive=self.whole_drive)
+
     def check(self) -> bool:
         if not self.source.text().strip() and not self.dest.text().strip():
             self.status.setObjectName("Muted")
@@ -167,9 +234,7 @@ class AddFolderDialog(QDialog):
             self._restyle()
             self.save_btn.setEnabled(False)
             return False
-        r = validate(self.source.text(), self.dest.text(), self._existing(),
-                     self.editing.id if self.editing else None, mounts=self.mounts,
-                     employee_key=self.employee.key if self.employee else None)
+        r = self._validate()
         self.status.setObjectName("Ok" if r.ok else "Error")
         self.status.setText(f"Ready. Files will be copied to {r.shared_drive}." if r.ok else r.message)
         self._restyle()
@@ -181,40 +246,48 @@ class AddFolderDialog(QDialog):
         self.status.style().polish(self.status)
 
     def show_preview(self) -> None:
-        r = validate(self.source.text(), self.dest.text(), self._existing(),
-                     self.editing.id if self.editing else None, mounts=self.mounts,
-                     employee_key=self.employee.key if self.employee else None)
+        r = self._validate()
         if not r.ok:
             self.check()
             return
-        count, size, sample = 0, 0, []
-        for _abs, rel, st in _walk(r.source):
+        filt, base = None, Path(r.dest)
+        if self.whole_drive:
+            skip = [r.dest, *(m.root for m in self.mounts), *(c.dest_path for c in self._existing())]
+            filt = wholedrive.WholeDriveFilter(r.source, skip_paths=skip)
+            base = base / wholedrive.folder_name_for(r.source)
+        count, size, sample, capped = 0, 0, [], False
+        for _abs, rel, st in _walk(r.source, filt):
             count += 1
             size += st.st_size
             if len(sample) < 5:
-                sample.append(str(Path(r.dest) / rel))
+                sample.append(str(base / rel))
             if count >= 20000:
+                capped = True
                 break
-        lines = [f"{count} file(s), {size / 1_048_576:.1f} MB will be checked. Examples of where they go:"]
-        lines += [f"  {s}" for s in sample] or ["  (the folder is empty)"]
+        more = "+" if capped else ""
+        lines = [f"{count}{more} file(s), {size / 1_048_576:.1f}{more} MB will be checked. Examples of where they go:"]
+        lines += [f"  {s}" for s in sample] or ["  (nothing to copy)"]
+        if filt is not None and filt.summary():
+            lines.append(filt.summary() + ("" if not capped else " (in the first 20000 files)"))
         self.preview.setText("\n".join(lines))
 
     def save(self) -> None:
         if not self.employee:
             return
-        r = validate(self.source.text(), self.dest.text(), self._existing(),
-                     self.editing.id if self.editing else None, mounts=self.mounts,
-                     employee_key=self.employee.key if self.employee else None)
+        r = self._validate()
         if not r.ok:
             self.check()
             return
+        mode = self.kind.currentData()
         try:
             if self.editing:
-                self.db.update_connection_paths(self.editing.id, str(r.source), str(r.dest), r.shared_drive)
+                self.db.update_connection_paths(self.editing.id, str(r.source), str(r.dest), r.shared_drive, mode)
                 self.result_connection = self.db.connection(self.editing.id)
             else:
                 self.result_connection = self.db.add_connection(self.employee.key, str(r.source), str(r.dest),
-                                                                r.shared_drive)
+                                                                r.shared_drive, mode)
+            if mode == wholedrive.WHOLE_DRIVE:
+                self.db.drive_folder(self.result_connection.id, str(r.source))
         except Exception as e:  # show, never crash
             self.status.setObjectName("Error")
             self.status.setText(f"Could not save: {e}")

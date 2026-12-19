@@ -140,3 +140,48 @@ def test_pause_resume(qtbot, db, app, gdrive):
     qtbot.mouseClick(win.pause_btn, Qt.LeftButton)
     qtbot.waitUntil(lambda: win.thread is None, timeout=10000)
     assert db.get_setting("global_paused") == "0"
+
+
+def test_whole_drive_can_be_chosen_saved_and_synced(qtbot, db, app, gdrive, tmp_path, monkeypatch):
+    """C: as a whole drive: chosen from the list, saved as a whole-drive connection, then copied."""
+    c_drive = tmp_path / "C"
+    make_file(c_drive / "Users" / "isha" / "Desktop" / "deck.pdf", "deck")
+    make_file(c_drive / "Users" / "isha" / "Pictures" / "Family" / "home.jpg", "photo")
+    make_file(c_drive / "Windows" / "System32" / "x.dll", "system")
+    make_file(c_drive / "Users" / "isha" / "Downloads" / "setup.exe", "installer")
+    monkeypatch.setenv("SYNCX_LOCAL_DRIVES", str(c_drive))
+    db.select_employee("isha")
+    db.set_setting("whole_drive_free_gb", "0.001")
+    win = MainWindow(db)
+    qtbot.addWidget(win)
+
+    def fake_exec(self):
+        self.drive_combo.setCurrentIndex(1)
+        assert not self.drive_pick.isVisibleTo(self) and self.source.isVisibleTo(self)
+        self.kind.setCurrentIndex(1)
+        assert self.whole_drive and self.drive_pick.isVisibleTo(self) and not self.source.isVisibleTo(self)
+        assert self.drive_pick.count() == 1 and self.source.text() == str(c_drive)
+        self.dest.setText(str(isha_dest(gdrive)))
+        assert self.check(), self.status.text()
+        self.show_preview()
+        assert "2 file(s)" in self.preview.text() and "Left out:" in self.preview.text()
+        self.save()
+        return 1
+
+    monkeypatch.setattr(AddFolderDialog, "exec", fake_exec)
+    import syncx.engine as eng
+    monkeypatch.setattr(eng.SyncEngine.__init__, "__defaults__", (None, None, 0, None))
+    win.add_folder()
+    qtbot.waitUntil(lambda: win.thread is None, timeout=10000)
+    (conn,) = db.connections("isha")
+    assert conn.mode == "whole_drive" and conn.source_path == str(c_drive)
+    base = isha_dest(gdrive) / db.drive_folder(conn.id, c_drive)
+    assert (base / "Users" / "isha" / "Desktop" / "deck.pdf").read_text() == "deck"
+    assert (base / "Users" / "isha" / "Pictures" / "Family" / "home.jpg").exists(), "personal files are copied"
+    assert not (base / "Windows").exists() and not (base / "Users" / "isha" / "Downloads" / "setup.exe").exists()
+    assert win.table.item(0, 2).text().startswith("Whole drive")
+
+    # Editing keeps it a whole drive.
+    dlg = AddFolderDialog(db, "isha", editing=conn, mounts=win.mounts)
+    qtbot.addWidget(dlg)
+    assert dlg.whole_drive and dlg.source.text() == str(c_drive) and dlg.check(), dlg.status.text()

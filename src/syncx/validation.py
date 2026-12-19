@@ -78,22 +78,32 @@ def own_inbox_problem(dest: Path, shared_root: Path, employee_key: str | None) -
     return f"Choose your own Inbox: {where} in the Gloria Shared Drive. Files anywhere else are not filed."
 
 
+def _in_google_drive(p: Path, mounts: list[drive.DriveMount]) -> bool:
+    return any(_inside(p, m.root) for m in mounts)
+
+
 def validate(source_raw, dest_raw, existing: list[Connection], editing_id: str | None = None,
              require_shared_drive: bool = True, mounts: list[drive.DriveMount] | None = None,
-             employee_key: str | None = None) -> ValidationResult:
+             employee_key: str | None = None, whole_drive: bool = False) -> ValidationResult:
+    """whole_drive: the source is a whole laptop drive. Google Drive and the destination may then
+    sit inside it (C: with Google Drive as a folder), because a whole-drive copy never walks into them."""
     source = _clean(source_raw)
     dest = _clean(dest_raw)
     if source is None:
-        return ValidationResult(False, "Choose your local work folder.")
+        return ValidationResult(False, "Choose the drive to copy." if whole_drive else "Choose your local work folder.")
     if dest is None:
         return ValidationResult(False, "Choose a Gloria Shared Drive destination folder.")
     if not source.is_dir():
-        return ValidationResult(False, f"The local folder does not exist: {source}")
+        what = "drive" if whole_drive else "local folder"
+        return ValidationResult(False, f"The {what} does not exist or is not connected: {source}")
     if not dest.is_dir():
         return ValidationResult(False, f"The destination folder is not reachable. Is Google Drive running? {dest}")
+    mounts = drive.detect() if mounts is None else mounts
     if _key(source) == _key(dest):
         return ValidationResult(False, "The local folder and the destination cannot be the same folder.")
-    if _inside(dest, source):
+    if whole_drive and _in_google_drive(source, mounts):
+        return ValidationResult(False, "That is Google Drive itself. Choose a drive of this computer, such as C: or D:.")
+    if _inside(dest, source) and not (whole_drive and _in_google_drive(dest, mounts)):
         return ValidationResult(False, "The destination is inside the local folder. That would copy files into themselves.")
     if _inside(source, dest):
         return ValidationResult(False, "The local folder is inside the destination. Pick a folder outside Google Drive.")
@@ -114,12 +124,20 @@ def validate(source_raw, dest_raw, existing: list[Connection], editing_id: str |
         if c.id == editing_id or not c.active:
             continue
         cs, cd = Path(c.source_path), Path(c.dest_path)
+        other_whole = c.mode == "whole_drive"
         if _key(cs) == _key(source) and _key(cd) == _key(dest):
-            return ValidationResult(False, "This folder connection already exists.")
+            return ValidationResult(False, "This drive is already being copied." if whole_drive
+                                    else "This folder connection already exists.")
         if _key(cd) == _key(dest) and (_inside(source, cs) or _inside(cs, source)):
+            if whole_drive:
+                return ValidationResult(False, f"A folder on this drive is already copied: {cs}. Remove that folder "
+                                               "connection first; the whole drive includes it.")
+            if other_whole:
+                return ValidationResult(False, f"This folder is already copied as part of the whole drive {cs}.")
             return ValidationResult(False, "Another connection already copies these files to the same destination. That would make duplicate copies.")
-        if _inside(dest, cs) or _inside(cs, dest):
+        # Google Drive inside a whole drive (C: with Drive as a folder) is fine: whole-drive copies never enter it.
+        if (_inside(dest, cs) or _inside(cs, dest)) and not (other_whole and _in_google_drive(dest, mounts)):
             return ValidationResult(False, "This destination overlaps another connection's local folder.")
-        if _inside(source, cd) or _inside(cd, source):
+        if (_inside(source, cd) or _inside(cd, source)) and not (whole_drive and _in_google_drive(cd, mounts)):
             return ValidationResult(False, "This local folder overlaps another connection's destination. That would copy files in a loop.")
     return ValidationResult(True, "", source, dest, sd.name if sd else None)

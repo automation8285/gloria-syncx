@@ -24,6 +24,8 @@ STATUS_STYLE = {
     "syncing": ("Syncing", ACCENT, ACCENT_SOFT),
     "active": ("Active", ACCENT, ACCENT_SOFT),
     "pending": ("Live · starting", ACCENT, ACCENT_SOFT),
+    "continuing": ("Live · copying in parts", ACCENT, ACCENT_SOFT),
+    "low_space": ("Waiting · low disk space", WARNING, "#FFF7ED"),
     "paused": ("Paused", WARNING, "#FFF7ED"),
     "drive_disconnected": ("Drive disconnected", WARNING, "#FFF7ED"),
     "permission_denied": ("Permission denied", ERROR, "#FEF2F2"),
